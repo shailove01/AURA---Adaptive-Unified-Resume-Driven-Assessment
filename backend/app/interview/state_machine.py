@@ -1,0 +1,87 @@
+from app.interview.enums import InterviewStage, InterviewStatus
+
+
+class InvalidStageTransition(ValueError):
+    pass
+
+
+LINEAR_NEXT_STAGE = {
+    InterviewStage.SETUP: InterviewStage.DEVICE_CHECK,
+    InterviewStage.DEVICE_CHECK: InterviewStage.INTRODUCTION,
+    InterviewStage.INTRODUCTION: InterviewStage.RESUME_DISCUSSION,
+    InterviewStage.RESUME_DISCUSSION: InterviewStage.TECHNICAL,
+    InterviewStage.CODING: InterviewStage.CODING_EVALUATION,
+    InterviewStage.CODING_EVALUATION: InterviewStage.CODE_DISCUSSION,
+    InterviewStage.CODE_DISCUSSION: InterviewStage.CLOSING,
+    InterviewStage.CLOSING: InterviewStage.COMPLETED,
+}
+
+BLOCKED_STATUSES = {
+    InterviewStatus.PAUSED.value,
+    InterviewStatus.CANCELLED.value,
+    InterviewStatus.INTERRUPTED.value,
+    InterviewStatus.FAILED.value,
+    InterviewStatus.COMPLETED.value,
+}
+
+
+def get_expected_next_stage(interview) -> InterviewStage:
+    if interview.status in BLOCKED_STATUSES:
+        raise InvalidStageTransition(
+            f"Interview cannot advance while status is {interview.status}"
+        )
+
+    current_stage = InterviewStage(interview.current_stage)
+
+    if current_stage == InterviewStage.TECHNICAL:
+        if interview.coding_required:
+            return InterviewStage.CODING
+        return InterviewStage.CLOSING
+
+    if current_stage == InterviewStage.COMPLETED:
+        raise InvalidStageTransition("Interview is already completed")
+
+    return LINEAR_NEXT_STAGE[current_stage]
+
+
+def validate_stage_transition(
+    interview,
+    next_stage: InterviewStage,
+) -> None:
+    expected_stage = get_expected_next_stage(interview)
+
+    if next_stage != expected_stage:
+        raise InvalidStageTransition(
+            f"Invalid transition. Expected {expected_stage.value}, "
+            f"received {next_stage.value}"
+        )
+
+    LIFECYCLE_TRANSITIONS = {
+    InterviewStatus.CREATED.value: {
+        InterviewStatus.CANCELLED.value,
+    },
+    InterviewStatus.IN_PROGRESS.value: {
+        InterviewStatus.PAUSED.value,
+        InterviewStatus.CANCELLED.value,
+    },
+    InterviewStatus.PAUSED.value: {
+        InterviewStatus.IN_PROGRESS.value,
+        InterviewStatus.CANCELLED.value,
+    },
+}
+
+
+def validate_lifecycle_transition(
+    interview,
+    target_status: InterviewStatus,
+) -> None:
+    allowed_statuses = LIFECYCLE_TRANSITIONS.get(
+        interview.status,
+        set(),
+    )
+
+    if target_status.value not in allowed_statuses:
+        raise InvalidStageTransition(
+            f"Cannot change status from {interview.status} "
+            f"to {target_status.value}"
+        )
