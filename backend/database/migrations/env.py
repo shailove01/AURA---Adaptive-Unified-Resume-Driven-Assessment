@@ -2,6 +2,7 @@ from logging.config import fileConfig
 
 from sqlalchemy import engine_from_config
 from sqlalchemy import pool
+from app.models.coding_submission import CodingSubmission
 
 from alembic import context
 
@@ -27,6 +28,7 @@ if config.config_file_name is not None:
 from app.core.database import Base
 from app.models.interview import Interview
 from app.models.interview_turn import InterviewTurn
+from app.models.user import User
 target_metadata = Base.metadata
 
 # other values from the config, defined by the needs of env.py,

@@ -4,26 +4,32 @@ from app.models.interview import Interview
 from app.interview.enums import InterviewStage, InterviewStatus
 from app.interview.state_machine import (validate_lifecycle_transition,validate_stage_transition,)
 from app.interview.question_generator import(generate_interview_question, GeminiGenerationError)
+from app.interview.answer_evaluator import evaluate_interview_answer
 from uuid import UUID
 from app.interview.state_machine import (InvalidStageTransition,validate_lifecycle_transition,
                                          validate_stage_transition)
 from app.models.interview_turn import InterviewTurn
+from app.models.coding_submission import CodingSubmission
+from app.schemas.coding_submission import CodingSubmissionCreate
 from app.schemas.interview import InterviewCreate, InterviewTurnCreate,InterviewAnswerCreate, InterviewTurnEvaluationCreate
 from datetime import datetime, timezone
 CODING_ROLES = {
-    "Python Developer",
-    "Java Developer",
-    "C++ Developer",
-    "Backend Developer",
-    "Full Stack Developer",
-    "Frontend Developer",
-    "Data Scientist",
-    "Machine Learning Engineer"
+    "python developer",
+    "java developer",
+    "c++ developer",
+    "backend developer",
+    "full stack developer",
+    "frontend developer",
+    "data scientist",
+    "machine learning engineer"
 }
 
-def create_interview(db: Session, data: InterviewCreate):
-    coding_required = data.role in CODING_ROLES
-    interview = Interview(role = data.role,
+
+
+def create_interview(db: Session, data: InterviewCreate, user_id: UUID):
+    normalized_role = data.role.strip().casefold()
+    coding_required = normalized_role in CODING_ROLES
+    interview = Interview(user_id = user_id,role = data.role.strip(),
                           difficulty = data.difficulty.value,
                           coding_required=coding_required)
 
@@ -33,6 +39,8 @@ def create_interview(db: Session, data: InterviewCreate):
 
     return interview
 
+
+
 def advance_interview_stage(
         db : Session,
         interview_id : UUID, next_stage: InterviewStage):
@@ -40,20 +48,20 @@ def advance_interview_stage(
 
     if interview is None:
         return None
-
     validate_stage_transition(interview, next_stage)
     interview.current_stage = next_stage.value
 
     if next_stage == InterviewStage.COMPLETED:
         interview.status = InterviewStatus.COMPLETED.value
-
     else :
         interview.status = InterviewStatus.IN_PROGRESS.value
-
     db.commit()
     db.refresh(interview)
 
     return interview
+
+
+
 def change_interview_status(
     db: Session,
     interview_id: UUID,
@@ -65,9 +73,9 @@ def change_interview_status(
 
     validate_lifecycle_transition(interview, target_status)
     interview.status = target_status.value
-
     db.commit()
     db.refresh(interview)
+
     return interview
 
 
@@ -78,16 +86,12 @@ def create_interview_turn(
     interview = db.get(Interview, interview_id)
     if interview is None:
         return None
-
     if interview.status != InterviewStatus.IN_PROGRESS.value:
         raise InvalidStageTransition("Questions can only be created for an IN_PROGRESS interview")
 
     last_sequence_number = (db.query(func.max(InterviewTurn.sequence_number))
-        .filter(InterviewTurn.interview_id == interview_id)
-        .scalar())
-
+        .filter(InterviewTurn.interview_id == interview_id).scalar())
     next_sequence_number = (last_sequence_number or 0) + 1
-
     turn = InterviewTurn(interview_id=interview.id,stage=interview.current_stage,
                          sequence_number=next_sequence_number,
                          question_text=data.question_text)
@@ -98,44 +102,36 @@ def create_interview_turn(
 
     return turn
 
+
+
 def submit_interview_answer(
     db: Session,
     interview_id: UUID,
     turn_id: UUID,
-    data: InterviewAnswerCreate
-):
+    data: InterviewAnswerCreate):
     interview = db.get(Interview, interview_id)
 
     if interview is None:
         return None
-
     if interview.status != InterviewStatus.IN_PROGRESS.value:
-        raise InvalidStageTransition(
-            "Answers can only be submitted for an IN_PROGRESS interview"
-        )
+        raise InvalidStageTransition("Answers can only be submitted for an IN_PROGRESS interview")
 
-    turn = (
-        db.query(InterviewTurn)
-        .filter(
-            InterviewTurn.id == turn_id,
-            InterviewTurn.interview_id == interview_id
-        )
-        .first()
-    )
+    turn = (db.query(InterviewTurn).filter(InterviewTurn.id == turn_id,
+            InterviewTurn.interview_id == interview_id).first())
 
     if turn is None:
         return None
-
     if turn.candidate_answer is not None:
         raise InvalidStageTransition(
             "An answer has already been submitted for this turn")
-
     turn.candidate_answer = data.candidate_answer
 
     db.commit()
     db.refresh(turn)
 
     return turn
+
+
 
 
 def list_interview_turns(
@@ -152,38 +148,27 @@ def list_interview_turns(
             .all())
 
 
+
+
 def evaluate_interview_turn(
     db: Session,
     interview_id: UUID,
     turn_id: UUID,
-    data: InterviewTurnEvaluationCreate,
-):
+    data: InterviewTurnEvaluationCreate,):
     interview = db.get(Interview, interview_id)
 
     if interview is None:
         return None
-
     turn = (
-        db.query(InterviewTurn)
-        .filter(
-            InterviewTurn.id == turn_id,
-            InterviewTurn.interview_id == interview_id,
-        )
-        .first()
-    )
+        db.query(InterviewTurn).filter(InterviewTurn.id == turn_id,
+            InterviewTurn.interview_id == interview_id).first())
 
     if turn is None:
         return None
-
     if turn.candidate_answer is None:
-        raise InvalidStageTransition(
-            "An answer must be submitted before evaluation"
-        )
-
+        raise InvalidStageTransition("An answer must be submitted before evaluation")
     if turn.score is not None:
-        raise InvalidStageTransition(
-            "This turn has already been evaluated"
-        )
+        raise InvalidStageTransition("This turn has already been evaluated")
 
     turn.score = data.score
     turn.feedback = data.feedback
@@ -194,33 +179,26 @@ def evaluate_interview_turn(
 
     return turn
 
-def get_interview_summary(
-    db: Session,
-    interview_id: UUID,
-):
+
+
+
+def get_interview_summary(db: Session,
+                          interview_id: UUID,):
     interview = db.get(Interview, interview_id)
 
     if interview is None:
         return None
-
-    turns = (
-        db.query(InterviewTurn)
-        .filter(InterviewTurn.interview_id == interview_id)
-        .order_by(InterviewTurn.sequence_number)
-        .all()
-    )
+    turns = (db.query(InterviewTurn).filter(InterviewTurn.interview_id == interview_id)
+        .order_by(InterviewTurn.sequence_number).all())
 
     answered_turns = [
         turn
         for turn in turns
-        if turn.candidate_answer is not None
-    ]
-
+        if turn.candidate_answer is not None]
     evaluated_turns = [
         turn
         for turn in turns
-        if turn.score is not None
-    ]
+        if turn.score is not None]
 
     average_score = None
 
@@ -228,8 +206,7 @@ def get_interview_summary(
         average_score = round(
             sum(turn.score for turn in evaluated_turns)
             / len(evaluated_turns),
-            2,
-        )
+            2 )
 
     return {
         "interview": interview,
@@ -239,24 +216,21 @@ def get_interview_summary(
         "average_score": average_score,
     }
 
+
+
 def get_adaptive_question_plan(
     db: Session,
-    interview_id: UUID,
-):
+    interview_id: UUID):
     summary = get_interview_summary(
         db=db,
-        interview_id=interview_id,
-    )
+        interview_id=interview_id )
 
     if summary is None:
         return None
-
     interview = summary["interview"]
 
     if interview.status != InterviewStatus.IN_PROGRESS.value:
-        raise InvalidStageTransition(
-            "Question planning requires an IN_PROGRESS interview"
-        )
+        raise InvalidStageTransition("Question planning requires an IN_PROGRESS interview")
 
     average_score = summary["average_score"]
 
@@ -282,31 +256,27 @@ def get_adaptive_question_plan(
         "reason": reason,
     }
 
+
+
+
 def generate_ai_interview_turn(
     db: Session,
-    interview_id: UUID,
-):
+    interview_id: UUID ):
     interview = db.get(Interview, interview_id)
 
     if interview is None:
         return None
 
     if interview.status != InterviewStatus.IN_PROGRESS.value:
-        raise InvalidStageTransition(
-            "AI questions can only be generated for an IN_PROGRESS interview"
-        )
+        raise InvalidStageTransition("AI questions can only be generated for an IN_PROGRESS interview")
 
-    last_turn = (
-        db.query(InterviewTurn)
+    last_turn = (db.query(InterviewTurn)
         .filter(InterviewTurn.interview_id == interview_id)
         .order_by(InterviewTurn.sequence_number.desc())
-        .first()
-    )
+        .first())
 
     if last_turn is not None and last_turn.candidate_answer is None:
-        raise InvalidStageTransition(
-            "Answer the previous question before generating a new one"
-        )
+        raise InvalidStageTransition("Answer the previous question before generating a new one")
 
     previous_questions = [
         turn.question_text
@@ -322,13 +292,145 @@ def generate_ai_interview_turn(
         role=interview.role,
         stage=interview.current_stage,
         difficulty=plan["recommended_difficulty"],
-        previous_questions=previous_questions,
-    )
+        previous_questions=previous_questions )
 
     payload = InterviewTurnCreate(question_text=question_text)
 
     return create_interview_turn(
         db=db,
         interview_id=interview_id,
-        data=payload,
+        data=payload )
+
+def evaluate_ai_interview_turn(
+    db: Session,
+    interview_id: UUID,
+    turn_id: UUID ):
+    interview = db.get(Interview, interview_id)
+
+    if interview is None:
+        return None
+
+    turn = (db.query(InterviewTurn)
+        .filter(
+            InterviewTurn.id == turn_id,
+            InterviewTurn.interview_id == interview_id )
+        .first())
+
+    if turn is None:
+        return None
+
+    if turn.candidate_answer is None:
+        raise InvalidStageTransition("Submit an answer before AI evaluation")
+
+    if turn.score is not None:
+        raise InvalidStageTransition("This answer has already been evaluated")
+
+    evaluation = evaluate_interview_answer(
+        role=interview.role,
+        stage=turn.stage,
+        difficulty=interview.difficulty,
+        question_text=turn.question_text,
+        candidate_answer=turn.candidate_answer )
+
+    turn.score = evaluation["score"]
+    turn.feedback = evaluation["feedback"]
+    turn.evaluated_at = datetime.now(timezone.utc)
+
+    db.commit()
+    db.refresh(turn)
+
+    return turn
+
+def user_interview_list(
+        db : Session,
+        user_id : UUID )-> list[Interview]:
+    return (
+        db.query(Interview)
+        .filter(Interview.user_id == user_id)
+        .all())
+
+
+def get_candidate_dashboard(db : Session,
+                            user_id : UUID) -> dict :
+    total_interviews = (
+        db.query(func.count(Interview.id)).filter(Interview.user_id == user_id)
+        .scalar())
+
+    active_interviews = (db.query(func.count(Interview.id)).filter(Interview.user_id == user_id,
+                                                                   Interview.status.in_([
+                                                                       InterviewStatus.IN_PROGRESS.value,
+                                                                       InterviewStatus.PAUSED.value
+                                                                   ]))
+                                                                   .scalar()
     )
+    completed_interviews = (db.query(func.count(Interview.id))
+                            .filter(
+                                Interview.user_id == user_id,
+                                InterviewStatus == InterviewStatus.COMPLETED.value)
+                                .scalar())
+    total_answered_turns = (db.query(func.count(InterviewTurn.id))
+                            .join(
+                                Interview,
+                                Interview.id == InterviewTurn.interview_id)
+                                .filter(
+                                    Interview.user_id == user_id,
+                                    InterviewTurn.candidate_answer.isnot(None))
+                                    .scalar())
+    average_score = (db.query(func.avg(InterviewTurn.score))
+                     .join(Interview,
+                           Interview.id == InterviewTurn.interview_id)
+                           .filter(
+                               Interview.user_id == user_id,
+                               InterviewTurn.score.isnot(None))
+                               .scalar())
+    return {
+        "total_interviews": total_interviews or 0 ,
+        "active_interviews": active_interviews or 0,
+        "completed_interviews" : completed_interviews or 0,
+        "total_answered_turns": total_answered_turns or 0,
+        "average_score": (round(float(average_score), 2)
+                          if average_score is not None
+                          else None
+    )}
+
+
+
+def create_coding_submission(
+        db :Session,
+        interview_id : UUID,
+        turn_id : UUID,
+        data : CodingSubmissionCreate):
+
+    interview = db.get(Interview, interview_id)
+
+    if interview is None :
+        return None
+
+    if interview.status != InterviewStatus.IN_PROGRESS.value:
+        raise InvalidStageTransition("Code can only be submitted for an IN_PROGRESS interview")
+
+    if interview.current_stage != InterviewStage.CODING.value:
+        raise InvalidStageTransition("Code can only be submitted during the CODING stage")
+
+    turn = (db.query(InterviewTurn)
+            .filter(InterviewTurn.id == turn_id,
+                    InterviewTurn.interview_id == interview_id)
+                    .first())
+
+    if turn is None :
+        return None
+
+    if turn.stage != InterviewStage.CODING.value :
+        raise InvalidStageTransition("This turn is not a coding question")
+
+    submission = CodingSubmission(interview_id = interview_id,
+                                  turn_id = turn_id,
+                                  language = data.language,
+                                  source_code = data.source_code,
+                                  execution_status = "PENDING")
+
+    db.add(submission)
+    db.commit()
+    db.refresh(submission)
+
+    return submission

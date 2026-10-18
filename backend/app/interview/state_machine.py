@@ -56,18 +56,18 @@ def validate_stage_transition(
             f"received {next_stage.value}"
         )
 
-    LIFECYCLE_TRANSITIONS = {
-    InterviewStatus.CREATED.value: {
-        InterviewStatus.CANCELLED.value,
-    },
-    InterviewStatus.IN_PROGRESS.value: {
-        InterviewStatus.PAUSED.value,
-        InterviewStatus.CANCELLED.value,
-    },
-    InterviewStatus.PAUSED.value: {
-        InterviewStatus.IN_PROGRESS.value,
-        InterviewStatus.CANCELLED.value,
-    },
+LIFECYCLE_TRANSITIONS = {
+        InterviewStatus.CREATED.value: {
+            InterviewStatus.CANCELLED.value},
+
+        InterviewStatus.IN_PROGRESS.value: {
+            InterviewStatus.PAUSED.value,
+            InterviewStatus.CANCELLED.value},
+
+        InterviewStatus.PAUSED.value: {
+            InterviewStatus.IN_PROGRESS.value,
+            InterviewStatus.CANCELLED.value
+    }
 }
 
 
