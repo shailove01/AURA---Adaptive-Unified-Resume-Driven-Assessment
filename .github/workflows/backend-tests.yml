@@ -30,6 +30,7 @@ jobs:
         working-directory: backend
 
     env:
+      DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/aura_test
       TEST_DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/aura_test
       JWT_SECRET_KEY: ci-test-secret-not-for-production
       JWT_ALGORITHM: HS256
