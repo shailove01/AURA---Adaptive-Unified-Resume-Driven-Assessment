@@ -75,3 +75,49 @@ def test_candidate_dashboard_only_counts_own_interviews(client):
     assert body["completed_interviews"] == 0
     assert body["total_answered_turns"] == 0
     assert body["average_score"] is None
+
+def test_candidate_dashboard_counts_completed_interviews(client):
+    headers = auth_headers(
+        client,
+        "completed-dashboard@example.com",
+    )
+
+    create_response = client.post(
+        "/api/v1/interviews",
+        headers=headers,
+        json={
+            "role": "System Developer",
+            "difficulty": "INTERMEDIATE",
+        },
+    )
+    assert create_response.status_code == 200
+
+    interview_id = create_response.json()["id"]
+
+    for next_stage in [
+        "DEVICE_CHECK",
+        "INTRODUCTION",
+        "RESUME_DISCUSSION",
+        "TECHNICAL",
+        "CLOSING",
+        "COMPLETED",
+    ]:
+        stage_response = client.patch(
+            f"/api/v1/interviews/{interview_id}/stage",
+            headers=headers,
+            json={"next_stage": next_stage},
+        )
+        assert stage_response.status_code == 200
+
+    dashboard_response = client.get(
+        "/api/v1/dashboard",
+        headers=headers,
+    )
+
+    assert dashboard_response.status_code == 200
+
+    body = dashboard_response.json()
+
+    assert body["total_interviews"] == 1
+    assert body["active_interviews"] == 0
+    assert body["completed_interviews"] == 1

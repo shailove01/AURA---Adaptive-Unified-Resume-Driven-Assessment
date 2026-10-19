@@ -22,7 +22,10 @@ from app.interview.service import (
     submit_interview_answer,
     user_interview_list,
     get_candidate_dashboard,
-    create_coding_submission
+    create_coding_submission,
+    get_coding_submission,
+    execute_coding_submission,
+    refresh_coding_submission_execution
 )
 
 from app.interview.state_machine import InvalidStageTransition
@@ -47,6 +50,9 @@ from app.schemas.interview import (
 
 
 )
+from app.interview.judge0_client import (Judge0ConfigurationError,
+                                         Judge0RequestError)
+
 
 router = APIRouter()
 
@@ -572,3 +578,120 @@ def create_coding_submission_endpoint(interview_id : UUID,
         "created_at": submission.created_at
 
         }
+
+@router.get("/interviews/{interview_id}/turns/{turn_id}/submissions/{submission_id}",
+            response_model = CodingSubmissionResponse)
+def get_coding_submission_endpoint(interview_id : UUID,
+                                   turn_id : UUID,
+                                   submission_id : UUID,
+                                   db : Session = Depends(get_db),
+                                   owned_interview : Interview = Depends(get_owned_interview)):
+
+    submission = get_coding_submission(
+        db = db,
+        interview_id=interview_id,
+        turn_id=turn_id,
+        submission_id=submission_id)
+
+    if submission is None:
+        raise HTTPException(status_code = status.HTTP_404_NOT_FOUND,
+                            detail = "Coding Submission Not Forund")
+    return{
+        "id": str(submission.id),
+        "interview_id": str(submission.interview_id),
+        "turn_id": str(submission.turn_id),
+        "language": submission.language,
+        "source_code": submission.source_code,
+        "execution_status": submission.execution_status,
+        "stdout":submission.stdout,
+        "stderr":submission.stderr,
+        "score" : submission.score,
+        "created_at" : submission.created_at
+    }
+
+@router.post("/interviews/{interview_id}/turns/{turn_id}/submissions/""{submission_id}/execute",
+             response_model=CodingSubmissionResponse)
+
+def execute_coding_submission_endpoint(interview_id: UUID,
+                                       turn_id: UUID,
+                                       submission_id: UUID,
+                                       db: Session = Depends(get_db),
+                                       owned_interview: Interview = Depends(get_owned_interview)):
+    try:
+        submission = execute_coding_submission(
+            db=db,
+            interview_id=interview_id,
+            turn_id=turn_id,
+            submission_id=submission_id)
+    except InvalidStageTransition as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc))
+    except (Judge0ConfigurationError,
+            Judge0RequestError) as exc:
+
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Code execution service is unavailable",
+        ) from exc
+
+    if submission is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Coding submission not found",
+        )
+
+    return {
+        "id": str(submission.id),
+        "interview_id": str(submission.interview_id),
+        "turn_id": str(submission.turn_id),
+        "language": submission.language,
+        "source_code": submission.source_code,
+        "execution_status": submission.execution_status,
+        "stdout": submission.stdout,
+        "stderr": submission.stderr,
+        "score": submission.score,
+        "created_at": submission.created_at,
+    }
+
+@router.post( "/interviews/{interview_id}/turns/{turn_id}/submissions/"
+             "{submission_id}/refresh",
+             response_model=CodingSubmissionResponse)
+
+def refresh_coding_submission_endpoint(
+    interview_id : UUID,
+    turn_id : UUID,
+    submission_id : UUID,
+    db : Session = Depends(get_db),
+    owned_interview: Interview= Depends(get_owned_interview)):
+
+
+    try:
+
+        submission = refresh_coding_submission_execution(db=db,
+                                                        interview_id= interview_id,
+                                                        turn_id = turn_id,
+                                                        submission_id = submission_id)
+    except InvalidStageTransition as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc))
+    except (Judge0ConfigurationError,
+            Judge0RequestError) as exc:
+        raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Code execution service is unavailable") from exc
+    if submission is None :
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
+                        detail="Coding submission is not found")
+
+    return {
+        "id": str(submission.id),
+        "interview_id": str(submission.interview_id),
+        "turn_id": str(submission.turn_id),
+        "language": submission.language,
+        "source_code": submission.source_code,
+        "execution_status": submission.execution_status,
+        "stdout": submission.stdout,
+        "stderr": submission.stderr,
+        "score": submission.score,
+        "created_at": submission.created_at}

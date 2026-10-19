@@ -1,3 +1,5 @@
+from app.interview.judge0_client import Judge0RequestError
+
 def auth_headers(
     client,
     email: str = "coding@example.com",
@@ -214,3 +216,525 @@ def test_other_user_cannot_submit_code_for_another_users_turn(client):
     )
 
     assert response.status_code == 404
+
+def test_owner_can_get_own_coding_submission(client):
+    headers = auth_headers(client)
+    interview_id = create_interview(client, headers)
+
+    move_to_coding_stage(
+        client,
+        headers,
+        interview_id,
+    )
+
+    turn_id = create_turn(
+        client,
+        headers,
+        interview_id,
+    )
+
+    create_response = client.post(
+        f"/api/v1/interviews/{interview_id}/turns/{turn_id}/submissions",
+        headers=headers,
+        json={
+            "language": "python",
+            "source_code": "print('submission status')",
+        },
+    )
+    assert create_response.status_code == 200
+
+    submission_id = create_response.json()["id"]
+
+    get_response = client.get(
+        f"/api/v1/interviews/{interview_id}/turns/{turn_id}/submissions/{submission_id}",
+        headers=headers,
+    )
+
+    assert get_response.status_code == 200
+
+    body = get_response.json()
+
+    assert body["id"] == submission_id
+    assert body["interview_id"] == interview_id
+    assert body["turn_id"] == turn_id
+    assert body["execution_status"] == "PENDING"
+
+def test_other_user_cannot_get_coding_submission(client):
+    owner_headers = auth_headers(
+        client,
+        email="submission-owner@example.com",
+    )
+    intruder_headers = auth_headers(
+        client,
+        email="submission-intruder@example.com",
+    )
+
+    interview_id = create_interview(client, owner_headers)
+
+    move_to_coding_stage(
+        client,
+        owner_headers,
+        interview_id,
+    )
+
+    turn_id = create_turn(
+        client,
+        owner_headers,
+        interview_id,
+    )
+
+    create_response = client.post(
+        f"/api/v1/interviews/{interview_id}/turns/{turn_id}/submissions",
+        headers=owner_headers,
+        json={
+            "language": "python",
+            "source_code": "print('private submission')",
+        },
+    )
+    assert create_response.status_code == 200
+
+    submission_id = create_response.json()["id"]
+
+    response = client.get(
+        f"/api/v1/interviews/{interview_id}/turns/{turn_id}/submissions/{submission_id}",
+        headers=intruder_headers,
+    )
+
+    assert response.status_code == 404
+
+def test_pending_submission_can_be_sent_to_judge0(
+    client,
+    monkeypatch,
+):
+    headers = auth_headers(client)
+    interview_id = create_interview(client, headers)
+
+    move_to_coding_stage(
+        client,
+        headers,
+        interview_id,
+    )
+
+    turn_id = create_turn(
+        client,
+        headers,
+        interview_id,
+    )
+
+    create_response = client.post(
+        f"/api/v1/interviews/{interview_id}/turns/{turn_id}/submissions",
+        headers=headers,
+        json={
+            "language": "python",
+            "source_code": "print('run me safely')",
+        },
+    )
+    assert create_response.status_code == 200
+
+    submission_id = create_response.json()["id"]
+
+    captured = {}
+
+    def fake_submit_code_to_judge0(
+        language: str,
+        source_code: str,
+    ) -> str:
+        captured["language"] = language
+        captured["source_code"] = source_code
+
+        return "judge0-test-token"
+
+    monkeypatch.setattr(
+        "app.interview.service.submit_code_to_judge0",
+        fake_submit_code_to_judge0,
+    )
+
+    execute_response = client.post(
+        f"/api/v1/interviews/{interview_id}/turns/{turn_id}/submissions/"
+        f"{submission_id}/execute",
+        headers=headers,
+    )
+
+    assert execute_response.status_code == 200
+
+    body = execute_response.json()
+
+    assert body["id"] == submission_id
+    assert body["execution_status"] == "RUNNING"
+    assert captured == {
+        "language": "python",
+        "source_code": "print('run me safely')",
+    }
+
+def test_running_submission_cannot_be_executed_twice(
+    client,
+    monkeypatch,
+):
+    headers = auth_headers(client)
+    interview_id = create_interview(client, headers)
+
+    move_to_coding_stage(
+        client,
+        headers,
+        interview_id,
+    )
+
+    turn_id = create_turn(
+        client,
+        headers,
+        interview_id,
+    )
+
+    create_response = client.post(
+        f"/api/v1/interviews/{interview_id}/turns/{turn_id}/submissions",
+        headers=headers,
+        json={
+            "language": "python",
+            "source_code": "print('only run once')",
+        },
+    )
+    assert create_response.status_code == 200
+
+    submission_id = create_response.json()["id"]
+
+    call_count = 0
+
+    def fake_submit_code_to_judge0(
+        language: str,
+        source_code: str,
+    ) -> str:
+        nonlocal call_count
+        call_count += 1
+
+        return "judge0-single-run-token"
+
+    monkeypatch.setattr(
+        "app.interview.service.submit_code_to_judge0",
+        fake_submit_code_to_judge0,
+    )
+
+    first_response = client.post(
+        f"/api/v1/interviews/{interview_id}/turns/{turn_id}/submissions/"
+        f"{submission_id}/execute",
+        headers=headers,
+    )
+
+    assert first_response.status_code == 200
+    assert first_response.json()["execution_status"] == "RUNNING"
+
+    second_response = client.post(
+        f"/api/v1/interviews/{interview_id}/turns/{turn_id}/submissions/"
+        f"{submission_id}/execute",
+        headers=headers,
+    )
+
+    assert second_response.status_code == 409
+    assert second_response.json()["detail"] == (
+        "Only a PENDING submission can be executed"
+    )
+    assert call_count == 1
+
+def test_running_submission_refreshes_to_success(
+    client,
+    monkeypatch,
+):
+    headers = auth_headers(client)
+    interview_id = create_interview(client, headers)
+
+    move_to_coding_stage(client, headers, interview_id)
+    turn_id = create_turn(client, headers, interview_id)
+
+    submission_response = client.post(
+        f"/api/v1/interviews/{interview_id}/turns/"
+        f"{turn_id}/submissions",
+        headers=headers,
+        json={
+            "language": "python",
+            "source_code": "print('AURA runner works')",
+        },
+    )
+    assert submission_response.status_code == 200
+    submission_id = submission_response.json()["id"]
+
+    monkeypatch.setattr(
+        "app.interview.service.submit_code_to_judge0",
+        lambda **kwargs: "judge0-test-token",
+    )
+
+    execute_response = client.post(
+        f"/api/v1/interviews/{interview_id}/turns/"
+        f"{turn_id}/submissions/{submission_id}/execute",
+        headers=headers,
+    )
+    assert execute_response.status_code == 200
+    assert execute_response.json()["execution_status"] == "RUNNING"
+
+    monkeypatch.setattr(
+        "app.interview.service.get_judge0_submission",
+        lambda token: {
+            "stdout": "AURA runner works\n",
+            "stderr": None,
+            "status": {
+                "id": 3,
+                "description": "Accepted",
+            },
+        },
+    )
+
+    refresh_response = client.post(
+        f"/api/v1/interviews/{interview_id}/turns/"
+        f"{turn_id}/submissions/{submission_id}/refresh",
+        headers=headers,
+    )
+
+    assert refresh_response.status_code == 200
+
+    body = refresh_response.json()
+    assert body["execution_status"] == "SUCCEEDED"
+    assert body["stdout"] == "AURA runner works\n"
+    assert body["stderr"] is None
+
+def test_running_submission_refreshes_to_failure(
+    client,
+    monkeypatch,
+):
+    headers = auth_headers(client)
+    interview_id = create_interview(client, headers)
+
+    move_to_coding_stage(client, headers, interview_id)
+    turn_id = create_turn(client, headers, interview_id)
+
+    submission_response = client.post(
+        f"/api/v1/interviews/{interview_id}/turns/"
+        f"{turn_id}/submissions",
+        headers=headers,
+        json={
+            "language": "python",
+            "source_code": "print(unknown_variable)",
+        },
+    )
+    assert submission_response.status_code == 200
+    submission_id = submission_response.json()["id"]
+
+    monkeypatch.setattr(
+        "app.interview.service.submit_code_to_judge0",
+        lambda **kwargs: "judge0-failure-token",
+    )
+
+    execute_response = client.post(
+        f"/api/v1/interviews/{interview_id}/turns/"
+        f"{turn_id}/submissions/{submission_id}/execute",
+        headers=headers,
+    )
+    assert execute_response.status_code == 200
+
+    monkeypatch.setattr(
+        "app.interview.service.get_judge0_submission",
+        lambda token: {
+            "stdout": None,
+            "stderr": "NameError: name 'unknown_variable' is not defined\n",
+            "status": {
+                "id": 11,
+                "description": "Runtime Error",
+            },
+        },
+    )
+
+    refresh_response = client.post(
+        f"/api/v1/interviews/{interview_id}/turns/"
+        f"{turn_id}/submissions/{submission_id}/refresh",
+        headers=headers,
+    )
+
+    assert refresh_response.status_code == 200
+
+    body = refresh_response.json()
+    assert body["execution_status"] == "FAILED"
+    assert body["stdout"] is None
+    assert "NameError" in body["stderr"]
+
+def test_pending_submission_cannot_be_refreshed(client):
+    headers = auth_headers(client)
+    interview_id = create_interview(client, headers)
+
+    move_to_coding_stage(client, headers, interview_id)
+    turn_id = create_turn(client, headers, interview_id)
+
+    submission_response = client.post(
+        f"/api/v1/interviews/{interview_id}/turns/"
+        f"{turn_id}/submissions",
+        headers=headers,
+        json={
+            "language": "python",
+            "source_code": "print('not executed yet')",
+        },
+    )
+    assert submission_response.status_code == 200
+    submission_id = submission_response.json()["id"]
+
+    response = client.post(
+        f"/api/v1/interviews/{interview_id}/turns/"
+        f"{turn_id}/submissions/{submission_id}/refresh",
+        headers=headers,
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == (
+        "Only a RUNNING submission can be refreshed"
+    )
+
+def test_execute_returns_503_when_judge0_is_unavailable(
+    client,
+    monkeypatch,
+):
+    headers = auth_headers(client)
+    interview_id = create_interview(client, headers)
+
+    move_to_coding_stage(client, headers, interview_id)
+    turn_id = create_turn(client, headers, interview_id)
+
+    submission_response = client.post(
+        f"/api/v1/interviews/{interview_id}/turns/"
+        f"{turn_id}/submissions",
+        headers=headers,
+        json={
+            "language": "python",
+            "source_code": "print('AURA')",
+        },
+    )
+    assert submission_response.status_code == 200
+    submission_id = submission_response.json()["id"]
+
+    def unavailable_runner(**kwargs):
+        raise Judge0RequestError("Judge0 is unavailable")
+
+    monkeypatch.setattr(
+        "app.interview.service.submit_code_to_judge0",
+        unavailable_runner,
+    )
+
+    response = client.post(
+        f"/api/v1/interviews/{interview_id}/turns/"
+        f"{turn_id}/submissions/{submission_id}/execute",
+        headers=headers,
+    )
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == (
+    "Code execution service is unavailable")
+
+def test_refresh_returns_503_when_judge0_is_unavailable(
+    client,
+    monkeypatch,
+):
+    headers = auth_headers(client)
+    interview_id = create_interview(client, headers)
+
+    move_to_coding_stage(client, headers, interview_id)
+    turn_id = create_turn(client, headers, interview_id)
+
+    submission_response = client.post(
+        f"/api/v1/interviews/{interview_id}/turns/"
+        f"{turn_id}/submissions",
+        headers=headers,
+        json={
+            "language": "python",
+            "source_code": "print('AURA')",
+        },
+    )
+    assert submission_response.status_code == 200
+    submission_id = submission_response.json()["id"]
+
+    monkeypatch.setattr(
+        "app.interview.service.submit_code_to_judge0",
+        lambda **kwargs: "judge0-outage-token",
+    )
+
+    execute_response = client.post(
+        f"/api/v1/interviews/{interview_id}/turns/"
+        f"{turn_id}/submissions/{submission_id}/execute",
+        headers=headers,
+    )
+    assert execute_response.status_code == 200
+
+    def unavailable_runner(token):
+        raise Judge0RequestError("Judge0 is unavailable")
+
+    monkeypatch.setattr(
+        "app.interview.service.get_judge0_submission",
+        unavailable_runner,
+    )
+
+    response = client.post(
+        f"/api/v1/interviews/{interview_id}/turns/"
+        f"{turn_id}/submissions/{submission_id}/refresh",
+        headers=headers,
+    )
+
+    assert response.status_code == 503
+    status_response = client.get(
+        f"/api/v1/interviews/{interview_id}/turns/"
+        f"{turn_id}/submissions/{submission_id}",
+        headers=headers,
+    )
+
+    assert status_response.status_code == 200
+    assert status_response.json()["execution_status"] == "RUNNING"
+    assert response.json()["detail"] == (
+        "Code execution service is unavailable"
+    )
+
+def test_refresh_keeps_submission_running_when_judge0_is_processing(
+    client,
+    monkeypatch,
+):
+    headers = auth_headers(client)
+    interview_id = create_interview(client, headers)
+
+    move_to_coding_stage(client, headers, interview_id)
+    turn_id = create_turn(client, headers, interview_id)
+
+    submission_response = client.post(
+        f"/api/v1/interviews/{interview_id}/turns/"
+        f"{turn_id}/submissions",
+        headers=headers,
+        json={
+            "language": "python",
+            "source_code": "print('processing')",
+        },
+    )
+    assert submission_response.status_code == 200
+    submission_id = submission_response.json()["id"]
+
+    monkeypatch.setattr(
+        "app.interview.service.submit_code_to_judge0",
+        lambda **kwargs: "judge0-processing-token",
+    )
+
+    execute_response = client.post(
+        f"/api/v1/interviews/{interview_id}/turns/"
+        f"{turn_id}/submissions/{submission_id}/execute",
+        headers=headers,
+    )
+    assert execute_response.status_code == 200
+
+    monkeypatch.setattr(
+        "app.interview.service.get_judge0_submission",
+        lambda token: {
+            "stdout": None,
+            "stderr": None,
+            "status": {
+                "id": 2,
+                "description": "Processing",
+            },
+        },
+    )
+
+    refresh_response = client.post(
+        f"/api/v1/interviews/{interview_id}/turns/"
+        f"{turn_id}/submissions/{submission_id}/refresh",
+        headers=headers,
+    )
+
+    assert refresh_response.status_code == 200
+    assert refresh_response.json()["execution_status"] == "RUNNING"

@@ -13,6 +13,13 @@ from app.models.coding_submission import CodingSubmission
 from app.schemas.coding_submission import CodingSubmissionCreate
 from app.schemas.interview import InterviewCreate, InterviewTurnCreate,InterviewAnswerCreate, InterviewTurnEvaluationCreate
 from datetime import datetime, timezone
+from app.interview.judge0_client import (
+    Judge0ConfigurationError,
+    Judge0RequestError,
+    get_judge0_submission,
+    submit_code_to_judge0
+
+)
 CODING_ROLES = {
     "python developer",
     "java developer",
@@ -366,7 +373,7 @@ def get_candidate_dashboard(db : Session,
     completed_interviews = (db.query(func.count(Interview.id))
                             .filter(
                                 Interview.user_id == user_id,
-                                InterviewStatus == InterviewStatus.COMPLETED.value)
+                                Interview.status == InterviewStatus.COMPLETED.value)
                                 .scalar())
     total_answered_turns = (db.query(func.count(InterviewTurn.id))
                             .join(
@@ -433,4 +440,93 @@ def create_coding_submission(
     db.commit()
     db.refresh(submission)
 
+    return submission
+
+def get_coding_submission(db : Session,
+                          interview_id : UUID,
+                          turn_id : UUID,
+                          submission_id : UUID):
+
+    return(db.query(CodingSubmission)
+           .filter(CodingSubmission.id == submission_id,
+                   CodingSubmission.interview_id == interview_id,
+                   CodingSubmission.turn_id == turn_id)
+                   .first())
+
+def execute_coding_submission(
+    db: Session,
+    interview_id: UUID,
+    turn_id: UUID,
+    submission_id: UUID):
+
+    submission = (db.query(CodingSubmission)
+                  .filter(CodingSubmission.id == submission_id,
+                          CodingSubmission.interview_id == interview_id,
+                          CodingSubmission.turn_id == turn_id)
+                          .first())
+
+    if submission is None:
+        return None
+
+    if submission.execution_status != "PENDING":
+        raise InvalidStageTransition("Only a PENDING submission can be executed")
+
+    try:
+        judge0_token = submit_code_to_judge0(language=submission.language,
+                                             source_code=submission.source_code)
+    except (Judge0ConfigurationError,
+            Judge0RequestError):
+        raise
+
+    submission.judge0_token = judge0_token
+    submission.execution_status = "RUNNING"
+
+    db.commit()
+    db.refresh(submission)
+
+    return submission
+
+def refresh_coding_submission_execution(db: Session,
+                                        interview_id: UUID,
+                                        turn_id: UUID,
+                                        submission_id:UUID):
+
+    submission = (db.query(CodingSubmission)
+                  .filter(CodingSubmission.id == submission_id,
+                          CodingSubmission.interview_id == interview_id,
+                          CodingSubmission.turn_id == turn_id)
+                          .first())
+    if submission is None:
+        return None
+
+    if submission.execution_status != "RUNNING":
+        raise InvalidStageTransition("Only a RUNNING submission can be refreshed")
+
+    if not submission.judge0_token:
+        raise InvalidStageTransition("This submission has no Judge0 token")
+
+    result = get_judge0_submission(submission.judge0_token)
+
+    status_data = result.get("status")
+    status_id = (status_data.get("id")
+    if isinstance(status_data,dict) else None)
+
+    if not isinstance(status_id,int):
+        raise Judge0RequestError("Judge0 result has no valid status")
+
+    stdout = result.get("stdout")
+    stderr = result.get("stderr")
+
+    submission.stdout = (stdout if isinstance(stdout, str) else None)
+    submission.stderr = (stderr if isinstance(stderr, str) else None)
+
+    if status_id in {1,2}:
+        submission.execution_status = "RUNNING"
+    elif status_id == 3:
+        submission.execution_status = "SUCCEEDED"
+    else:
+        submission.execution_status = "FAILED"
+
+    db.commit()
+    db.refresh(submission)
     return submission

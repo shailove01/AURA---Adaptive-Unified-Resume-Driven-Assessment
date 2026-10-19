@@ -27,6 +27,10 @@ class CodingSubmission(Base):
     execution_status = Column(String(30),
                               nullable = False,
                               default="PENDING")
+    judge0_token = Column(String(64),
+                          nullable=True,
+                          unique=True,
+                          index=True)
 
     stdout = Column(Text, nullable=True)
     stderr = Column(Text, nullable=True)
