@@ -620,6 +620,14 @@ def test_execute_returns_503_when_judge0_is_unavailable(
     )
 
     assert response.status_code == 503
+    status_response = client.get(
+        f"/api/v1/interviews/{interview_id}/turns/"
+        f"{turn_id}/submissions/{submission_id}",
+        headers=headers,
+    )
+
+    assert status_response.status_code == 200
+    assert status_response.json()["execution_status"] == "PENDING"
     assert response.json()["detail"] == (
     "Code execution service is unavailable")
 
