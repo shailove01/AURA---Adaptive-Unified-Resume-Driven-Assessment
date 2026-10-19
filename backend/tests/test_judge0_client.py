@@ -1,7 +1,7 @@
 import json
 
 import pytest
-
+from urllib.error import URLError
 from app.interview.judge0_client import (
     Judge0RequestError,
     get_judge0_submission,
@@ -124,3 +124,24 @@ def test_get_submission_reads_judge0_result(monkeypatch):
     assert result["stdout"] == "42\n"
     assert result["stderr"] is None
     assert result["status"]["id"] == 3
+
+def test_submit_code_reports_unavailable_judge0(monkeypatch):
+    monkeypatch.setenv(
+        "JUDGE0_BASE_URL",
+        "http://judge0.test:2358",
+    )
+    monkeypatch.setattr(
+        "app.interview.judge0_client.urlopen",
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            URLError("connection refused")
+        ),
+    )
+
+    with pytest.raises(
+        Judge0RequestError,
+        match="Judge0 is unavailable",
+    ):
+        submit_code_to_judge0(
+            language="python",
+            source_code="print('AURA')",
+        )
