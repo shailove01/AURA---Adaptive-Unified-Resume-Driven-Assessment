@@ -301,3 +301,20 @@ def test_oversized_question_and_answer_are_rejected(client):
     )
 
     assert oversized_answer_response.status_code == 422
+
+def test_question_text_is_trimmed_before_storage(client):
+    headers = auth_headers(client)
+    interview_id = create_active_interview(client, headers)
+
+    response = client.post(
+        f"/api/v1/interviews/{interview_id}/turns",
+        headers=headers,
+        json={
+            "question_text": "  Explain database indexing.  ",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["question_text"] == (
+        "Explain database indexing."
+    )
