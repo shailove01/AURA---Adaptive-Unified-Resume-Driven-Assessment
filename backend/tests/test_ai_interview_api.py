@@ -318,3 +318,26 @@ def test_question_text_is_trimmed_before_storage(client):
     assert response.json()["question_text"] == (
         "Explain database indexing."
     )
+
+def test_candidate_answer_is_trimmed_before_storage(client):
+    headers = auth_headers(client)
+    interview_id = create_active_interview(client, headers)
+
+    turn_response = client.post(
+        f"/api/v1/interviews/{interview_id}/turns",
+        headers=headers,
+        json={"question_text": "Explain database indexing."},
+    )
+    assert turn_response.status_code == 200
+    turn_id = turn_response.json()["id"]
+
+    answer_response = client.patch(
+        f"/api/v1/interviews/{interview_id}/turns/{turn_id}/answer",
+        headers=headers,
+        json={"candidate_answer": "  It speeds up data lookup.  "},
+    )
+
+    assert answer_response.status_code == 200
+    assert answer_response.json()["candidate_answer"] == (
+        "It speeds up data lookup."
+    )
