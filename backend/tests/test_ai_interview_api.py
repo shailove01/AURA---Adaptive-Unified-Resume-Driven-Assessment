@@ -229,3 +229,75 @@ def test_other_user_cannot_generate_ai_question(
     )
 
     assert response.status_code == 404
+
+def test_blank_question_text_is_rejected(client):
+    headers = auth_headers(client)
+    interview_id = create_active_interview(client, headers)
+
+    response = client.post(
+        f"/api/v1/interviews/{interview_id}/turns",
+        headers=headers,
+        json={
+            "question_text": "   ",
+        },
+    )
+
+    assert response.status_code == 422
+
+
+def test_blank_candidate_answer_is_rejected(client):
+    headers = auth_headers(client)
+    interview_id = create_active_interview(client, headers)
+
+    turn_response = client.post(
+        f"/api/v1/interviews/{interview_id}/turns",
+        headers=headers,
+        json={
+            "question_text": "Explain database indexing.",
+        },
+    )
+    assert turn_response.status_code == 200
+    turn_id = turn_response.json()["id"]
+
+    response = client.patch(
+        f"/api/v1/interviews/{interview_id}/turns/{turn_id}/answer",
+        headers=headers,
+        json={
+            "candidate_answer": "   ",
+        },
+    )
+
+    assert response.status_code == 422
+
+def test_oversized_question_and_answer_are_rejected(client):
+    headers = auth_headers(client)
+    interview_id = create_active_interview(client, headers)
+
+    oversized_question_response = client.post(
+        f"/api/v1/interviews/{interview_id}/turns",
+        headers=headers,
+        json={
+            "question_text": "q" * 10_001,
+        },
+    )
+    assert oversized_question_response.status_code == 422
+
+    turn_response = client.post(
+        f"/api/v1/interviews/{interview_id}/turns",
+        headers=headers,
+        json={
+            "question_text": "Explain database indexing.",
+        },
+    )
+    assert turn_response.status_code == 200
+    turn_id = turn_response.json()["id"]
+
+    oversized_answer_response = client.patch(
+        f"/api/v1/interviews/{interview_id}/turns/{turn_id}/answer",
+        headers=headers,
+        json={
+            "candidate_answer": "a" * 20_001,
+        },
+    )
+
+    assert oversized_answer_response.status_code == 422

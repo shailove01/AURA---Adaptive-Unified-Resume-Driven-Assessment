@@ -1,5 +1,5 @@
 from enum import Enum
-from pydantic import BaseModel , Field
+from pydantic import BaseModel , Field, field_validator
 from app.interview.enums import InterviewStage
 from datetime import datetime
 from typing import Optional
@@ -45,7 +45,16 @@ class InterviewLifecycleResponse(BaseModel):
 
 
 class InterviewTurnCreate(BaseModel):
-    question_text: str
+    question_text: str = Field(min_length=1,
+                               max_length=10_000)
+    @field_validator("question_text")
+    @classmethod
+    def normalize_question_text(cls, value: str) -> str:
+        normalized_value = value.strip()
+
+        if not normalized_value:
+            raise ValueError("question_text must not be blank")
+        return normalized_value
 
 
 class InterviewTurnResponse(BaseModel):
@@ -59,7 +68,16 @@ class InterviewTurnResponse(BaseModel):
 
 
 class InterviewAnswerCreate(BaseModel):
-    candidate_answer : str
+    candidate_answer : str = Field(min_length=1,
+                                   max_length=20_000)
+    @field_validator("candidate_answer")
+    @classmethod
+    def normalize_candidate_answer(cls, value:str) -> str:
+        normalized_value = value.strip()
+
+        if not normalized_value:
+            raise ValueError("candidate_answer must not be blank")
+        return normalized_value
 
 
 class InterviewTurnEvaluationCreate(BaseModel):
