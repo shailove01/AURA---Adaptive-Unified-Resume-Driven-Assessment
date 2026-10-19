@@ -738,3 +738,153 @@ def test_refresh_keeps_submission_running_when_judge0_is_processing(
 
     assert refresh_response.status_code == 200
     assert refresh_response.json()["execution_status"] == "RUNNING"
+
+def test_other_user_cannot_execute_another_users_submission(client):
+    owner_headers = auth_headers(
+        client,
+        "owner-execute@example.com",
+    )
+    other_headers = auth_headers(
+        client,
+        "other-execute@example.com",
+    )
+
+    interview_id = create_interview(client, owner_headers)
+
+    move_to_coding_stage(
+        client,
+        owner_headers,
+        interview_id,
+    )
+    turn_id = create_turn(
+        client,
+        owner_headers,
+        interview_id,
+    )
+
+    submission_response = client.post(
+        f"/api/v1/interviews/{interview_id}/turns/"
+        f"{turn_id}/submissions",
+        headers=owner_headers,
+        json={
+            "language": "python",
+            "source_code": "print('private code')",
+        },
+    )
+    assert submission_response.status_code == 200
+    submission_id = submission_response.json()["id"]
+
+    response = client.post(
+        f"/api/v1/interviews/{interview_id}/turns/"
+        f"{turn_id}/submissions/{submission_id}/execute",
+        headers=other_headers,
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Interview not found"
+
+def test_other_user_cannot_refresh_another_users_submission(client):
+    owner_headers = auth_headers(
+        client,
+        "owner-refresh@example.com",
+    )
+    other_headers = auth_headers(
+        client,
+        "other-refresh@example.com",
+    )
+
+    interview_id = create_interview(client, owner_headers)
+
+    move_to_coding_stage(
+        client,
+        owner_headers,
+        interview_id,
+    )
+    turn_id = create_turn(
+        client,
+        owner_headers,
+        interview_id,
+    )
+
+    submission_response = client.post(
+        f"/api/v1/interviews/{interview_id}/turns/"
+        f"{turn_id}/submissions",
+        headers=owner_headers,
+        json={
+            "language": "python",
+            "source_code": "print('private output')",
+        },
+    )
+    assert submission_response.status_code == 200
+    submission_id = submission_response.json()["id"]
+
+    response = client.post(
+        f"/api/v1/interviews/{interview_id}/turns/"
+        f"{turn_id}/submissions/{submission_id}/refresh",
+        headers=other_headers,
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Interview not found"
+
+def test_refresh_returns_503_for_invalid_judge0_result(
+    client,
+    monkeypatch,
+):
+    headers = auth_headers(client)
+    interview_id = create_interview(client, headers)
+
+    move_to_coding_stage(client, headers, interview_id)
+    turn_id = create_turn(client, headers, interview_id)
+
+    submission_response = client.post(
+        f"/api/v1/interviews/{interview_id}/turns/"
+        f"{turn_id}/submissions",
+        headers=headers,
+        json={
+            "language": "python",
+            "source_code": "print('AURA')",
+        },
+    )
+    assert submission_response.status_code == 200
+    submission_id = submission_response.json()["id"]
+
+    monkeypatch.setattr(
+        "app.interview.service.submit_code_to_judge0",
+        lambda **kwargs: "judge0-invalid-result-token",
+    )
+
+    execute_response = client.post(
+        f"/api/v1/interviews/{interview_id}/turns/"
+        f"{turn_id}/submissions/{submission_id}/execute",
+        headers=headers,
+    )
+    assert execute_response.status_code == 200
+
+    monkeypatch.setattr(
+        "app.interview.service.get_judge0_submission",
+        lambda token: {
+            "stdout": None,
+            "stderr": None,
+        },
+    )
+
+    refresh_response = client.post(
+        f"/api/v1/interviews/{interview_id}/turns/"
+        f"{turn_id}/submissions/{submission_id}/refresh",
+        headers=headers,
+    )
+
+    assert refresh_response.status_code == 503
+    assert refresh_response.json()["detail"] == (
+        "Code execution service is unavailable"
+    )
+
+    status_response = client.get(
+        f"/api/v1/interviews/{interview_id}/turns/"
+        f"{turn_id}/submissions/{submission_id}",
+        headers=headers,
+    )
+
+    assert status_response.status_code == 200
+    assert status_response.json()["execution_status"] == "RUNNING"
