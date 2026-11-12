@@ -7,7 +7,6 @@ services:
     rootDir: backend
     region: singapore
     plan: free
-    dockerCommand: "sh -c 'alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT'"
     healthCheckPath: /health
     envVars:
       - key: DATABASE_URL
