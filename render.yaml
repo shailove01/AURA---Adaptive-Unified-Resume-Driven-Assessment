@@ -1,0 +1,46 @@
+# Demo deployment blueprint. Render Free Postgres expires after 30 days;
+# upgrade the database before using this deployment for persistent user data.
+services:
+  - type: web
+    name: aura-api-demo
+    runtime: docker
+    rootDir: backend
+    region: singapore
+    plan: free
+    dockerCommand: "sh -c 'alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT'"
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: aura-db-demo
+          property: connectionString
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: JWT_ALGORITHM
+        value: HS256
+      - key: ACCESS_TOKEN_EXPIRE_MINUTES
+        value: "60"
+      - key: AURA_ENVIRONMENT
+        value: production
+      - key: RATE_LIMIT_STORAGE_URI
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: CORS_ORIGINS
+        value: http://tauri.localhost,http://localhost:3000,http://localhost:5173
+      - key: JUDGE0_BASE_URL
+        sync: false
+      - key: JUDGE0_AUTH_TOKEN
+        sync: false
+      - key: JUDGE0_REQUEST_TIMEOUT_SECONDS
+        value: "15"
+
+databases:
+  - name: aura-db-demo
+    databaseName: aura
+    user: aura
+    postgresMajorVersion: "16"
+    region: singapore
+    plan: free
