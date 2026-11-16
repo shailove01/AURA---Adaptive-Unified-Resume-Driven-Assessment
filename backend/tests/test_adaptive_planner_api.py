@@ -1,4 +1,7 @@
-def auth_headers(client, email: str) -> dict:
+from app.models.user import User
+
+
+def auth_headers(client, db_session, email: str) -> dict:
     password = "SecurePass123!"
 
     register_response = client.post(
@@ -10,6 +13,11 @@ def auth_headers(client, email: str) -> dict:
         },
     )
     assert register_response.status_code == 201
+
+    user = db_session.query(User).filter(User.email == email).first()
+    assert user is not None
+    user.is_admin = True
+    db_session.commit()
 
     login_response = client.post(
         "/api/v1/auth/login",
@@ -88,8 +96,13 @@ def create_answered_and_evaluated_turn(
     assert evaluate_response.status_code == 200
 
 
-def test_adaptive_plan_uses_original_difficulty_without_scores(client):
-    headers = auth_headers(client, "adaptive-baseline@example.com")
+def test_adaptive_plan_uses_original_difficulty_without_scores(
+    client,
+    db_session,
+):
+    headers = auth_headers(
+        client, db_session, "adaptive-baseline@example.com"
+    )
 
     interview = create_active_interview(
         client,
@@ -107,8 +120,8 @@ def test_adaptive_plan_uses_original_difficulty_without_scores(client):
     assert response.json()["recommended_difficulty"] == "INTERMEDIATE"
 
 
-def test_high_score_increases_next_question_difficulty(client):
-    headers = auth_headers(client, "adaptive-high@example.com")
+def test_high_score_increases_next_question_difficulty(client, db_session):
+    headers = auth_headers(client, db_session, "adaptive-high@example.com")
 
     interview = create_active_interview(
         client,
@@ -133,8 +146,8 @@ def test_high_score_increases_next_question_difficulty(client):
     assert response.json()["recommended_difficulty"] == "ADVANCED"
 
 
-def test_low_score_reduces_next_question_difficulty(client):
-    headers = auth_headers(client, "adaptive-low@example.com")
+def test_low_score_reduces_next_question_difficulty(client, db_session):
+    headers = auth_headers(client, db_session, "adaptive-low@example.com")
 
     interview = create_active_interview(
         client,

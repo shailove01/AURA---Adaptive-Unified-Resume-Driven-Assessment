@@ -6,7 +6,6 @@ from app.models.coding_submission import CodingSubmission
 
 from alembic import context
 
-import os
 from dotenv import load_dotenv
 load_dotenv()
 
@@ -25,10 +24,14 @@ if config.config_file_name is not None:
 # for 'autogenerate' support
 # from myapp import mymodel
 # target_metadata = mymodel.Base.metadata
-from app.core.database import Base
+from app.core.database import Base, DATABASE_URL
 from app.models.interview import Interview
 from app.models.interview_turn import InterviewTurn
+from app.models.college import College
+from app.models.college_license import CollegeLicense
 from app.models.user import User
+from app.models.faculty_invitation import FacultyInvitation
+from app.models.college_section import CollegeSection
 target_metadata = Base.metadata
 
 # other values from the config, defined by the needs of env.py,
@@ -68,7 +71,7 @@ def run_migrations_online() -> None:
 
     """
     from sqlalchemy import create_engine
-    connectable = create_engine(os.getenv("DATABASE_URL"))
+    connectable = create_engine(DATABASE_URL)
 
     with connectable.connect() as connection:
         context.configure(connection=connection, target_metadata=target_metadata)

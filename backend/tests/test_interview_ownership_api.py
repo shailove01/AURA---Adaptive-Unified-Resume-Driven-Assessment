@@ -57,7 +57,7 @@ def test_interview_creation_requires_authentication(client):
     assert response.json()["detail"] == "Authentication required"
 
 
-def test_user_cannot_access_another_users_interview(client):
+def test_candidate_cannot_access_interview_summary(client):
     owner_headers = register_and_login(
         client,
         "owner@example.com",
@@ -77,8 +77,10 @@ def test_user_cannot_access_another_users_interview(client):
         headers=other_headers,
     )
 
-    assert response.status_code == 404
-    assert response.json()["detail"] == "Interview not found"
+    assert response.status_code == 403
+    assert response.json()["detail"] == (
+        "Faculty or administrator access required"
+    )
 
 
 def test_user_only_sees_own_interviews(client):

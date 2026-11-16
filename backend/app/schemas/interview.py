@@ -12,8 +12,16 @@ class Difficulty (str , Enum):
 
 
 class InterviewCreate(BaseModel):
-    role : str
+    role: str = Field(min_length=1, max_length=120)
     difficulty : Difficulty
+
+    @field_validator("role")
+    @classmethod
+    def normalize_role(cls, value: str) -> str:
+        normalized_value = value.strip()
+        if not normalized_value:
+            raise ValueError("role must not be blank")
+        return normalized_value
 
 
 class InterviewResponse(BaseModel):
@@ -24,6 +32,7 @@ class InterviewResponse(BaseModel):
     status : str
     coding_required : bool
     current_stage : InterviewStage
+    created_at: datetime
 
 
 class InterviewStageUpdate(BaseModel):
@@ -65,6 +74,9 @@ class InterviewTurnResponse(BaseModel):
     question_text : str
     candidate_answer : Optional[str]
     created_at : datetime
+    score: int | None = None
+    feedback: str | None = None
+    evaluated_at: datetime | None = None
 
 
 class InterviewAnswerCreate(BaseModel):
@@ -82,7 +94,15 @@ class InterviewAnswerCreate(BaseModel):
 
 class InterviewTurnEvaluationCreate(BaseModel):
     score: int = Field(ge=0, le=10)
-    feedback:str
+    feedback: str = Field(min_length=1, max_length=5_000)
+
+    @field_validator("feedback")
+    @classmethod
+    def normalize_feedback(cls, value: str) -> str:
+        normalized_value = value.strip()
+        if not normalized_value:
+            raise ValueError("feedback must not be blank")
+        return normalized_value
 
 
 class InterviewTurnEvaluationResponse(BaseModel):
@@ -91,6 +111,24 @@ class InterviewTurnEvaluationResponse(BaseModel):
     score : int
     feedback : str
     evaluated_at : datetime
+
+
+class InterviewTurnEvaluationStatusResponse(BaseModel):
+    id: str
+    interview_id: str
+    message: str
+
+
+class InterviewReportTurnResponse(BaseModel):
+    id: str
+    interview_id: str
+    stage: InterviewStage
+    sequence_number: int
+    question_text: str
+    candidate_answer: str | None
+    score: int | None
+    feedback: str | None
+    evaluated_at: datetime | None
 
 
 class InterviewSummaryResponse(BaseModel):
@@ -117,10 +155,10 @@ class InterviewListItemResponse(BaseModel):
     status : str
     coding_required : bool
     current_stage : InterviewStage
+    created_at: datetime
 
 class CandidateDashboardResponse(BaseModel):
     total_interviews : int
     active_interviews : int
     completed_interviews : int
     total_answered_turns : int
-    average_score : float | None

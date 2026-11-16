@@ -74,7 +74,6 @@ def test_candidate_dashboard_only_counts_own_interviews(client):
     assert body["active_interviews"] == 0
     assert body["completed_interviews"] == 0
     assert body["total_answered_turns"] == 0
-    assert body["average_score"] is None
 
 def test_candidate_dashboard_counts_completed_interviews(client):
     headers = auth_headers(

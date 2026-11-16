@@ -33,10 +33,15 @@ CODING_ROLES = {
 
 
 
-def create_interview(db: Session, data: InterviewCreate, user_id: UUID):
+def create_interview(
+    db: Session,
+    data: InterviewCreate,
+    user_id: UUID,
+    college_id: UUID,
+):
     normalized_role = data.role.strip().casefold()
     coding_required = normalized_role in CODING_ROLES
-    interview = Interview(user_id = user_id,role = data.role.strip(),
+    interview = Interview(user_id=user_id, college_id=college_id, role=data.role.strip(),
                           difficulty = data.difficulty.value,
                           coding_required=coding_required)
 
@@ -62,6 +67,44 @@ def advance_interview_stage(
         interview.status = InterviewStatus.COMPLETED.value
     else :
         interview.status = InterviewStatus.IN_PROGRESS.value
+    db.commit()
+    db.refresh(interview)
+
+    return interview
+
+
+def complete_interview(db: Session, interview_id: UUID):
+    interview = db.get(Interview, interview_id)
+
+    if interview is None:
+        return None
+
+    if interview.status != InterviewStatus.IN_PROGRESS.value:
+        raise InvalidStageTransition(
+            "Only an in-progress interview can be completed"
+        )
+
+    turns = (
+        db.query(InterviewTurn)
+        .filter(InterviewTurn.interview_id == interview_id)
+        .all()
+    )
+
+    if not turns:
+        raise InvalidStageTransition(
+            "Answer and evaluate at least one question before completing"
+        )
+
+    if any(
+        turn.candidate_answer is None or turn.evaluated_at is None
+        for turn in turns
+    ):
+        raise InvalidStageTransition(
+            "Answer and evaluate all questions before completing"
+        )
+
+    interview.status = InterviewStatus.COMPLETED.value
+    interview.current_stage = InterviewStage.COMPLETED.value
     db.commit()
     db.refresh(interview)
 
@@ -268,7 +311,9 @@ def get_adaptive_question_plan(
 
 def generate_ai_interview_turn(
     db: Session,
-    interview_id: UUID ):
+    interview_id: UUID,
+    resume_text: str | None = None,
+):
     interview = db.get(Interview, interview_id)
 
     if interview is None:
@@ -299,7 +344,9 @@ def generate_ai_interview_turn(
         role=interview.role,
         stage=interview.current_stage,
         difficulty=plan["recommended_difficulty"],
-        previous_questions=previous_questions )
+        previous_questions=previous_questions,
+        resume_text=resume_text,
+    )
 
     payload = InterviewTurnCreate(question_text=question_text)
 
@@ -383,22 +430,12 @@ def get_candidate_dashboard(db : Session,
                                     Interview.user_id == user_id,
                                     InterviewTurn.candidate_answer.isnot(None))
                                     .scalar())
-    average_score = (db.query(func.avg(InterviewTurn.score))
-                     .join(Interview,
-                           Interview.id == InterviewTurn.interview_id)
-                           .filter(
-                               Interview.user_id == user_id,
-                               InterviewTurn.score.isnot(None))
-                               .scalar())
     return {
         "total_interviews": total_interviews or 0 ,
         "active_interviews": active_interviews or 0,
         "completed_interviews" : completed_interviews or 0,
         "total_answered_turns": total_answered_turns or 0,
-        "average_score": (round(float(average_score), 2)
-                          if average_score is not None
-                          else None
-    )}
+    }
 
 
 

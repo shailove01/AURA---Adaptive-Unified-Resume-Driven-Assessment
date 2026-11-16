@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import Boolean, Column, String, ForeignKey
+from sqlalchemy import Boolean, Column, DateTime, String, ForeignKey, func
 from sqlalchemy.dialects.postgresql import UUID
 
 from app.core.database import Base
@@ -11,10 +11,30 @@ class Interview(Base):
     __tablename__ = "interviews"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    college_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey(
+            "colleges.id",
+            ondelete="RESTRICT",
+            name="fk_interviews_college_id_colleges",
+        ),
+        nullable=False,
+        index=True,
+    )
     user_id = Column(UUID(as_uuid=True),
                      ForeignKey("users.id", ondelete = "SET NULL"),
                      nullable = True,
                      index = True)
+    faculty_user_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey(
+            "users.id",
+            ondelete="SET NULL",
+            name="fk_interviews_faculty_user_id_users",
+        ),
+        nullable=True,
+        index=True,
+    )
     role = Column(String(100), nullable=False)
     difficulty = Column(String(30), nullable=False, default="CREATED")
     status = Column(
@@ -27,4 +47,9 @@ class Interview(Base):
         String(30),
         nullable=False,
         default=InterviewStage.SETUP.value,
+    )
+    created_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
     )

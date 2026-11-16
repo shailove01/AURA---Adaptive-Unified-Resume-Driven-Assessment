@@ -3,6 +3,7 @@ import re
 from pathlib import Path
 
 import pytest
+from sqlalchemy import text
 from dotenv import load_dotenv
 from fastapi.testclient import TestClient
 
@@ -36,8 +37,10 @@ os.environ["DATABASE_URL"] = test_database_url
 
 from app.core.database import Base, SessionLocal, engine
 from app.core.database import get_db
+from app.core.rate_limit import limiter
 from app.main import app
 from app.models.coding_submission import CodingSubmission
+from app.models.college import College
 from app.models.interview import Interview
 from app.models.interview_turn import InterviewTurn
 from app.models.user import User
@@ -45,12 +48,47 @@ from app.models.user import User
 
 @pytest.fixture(autouse=True)
 def reset_test_database():
-    Base.metadata.drop_all(bind=engine)
+    limiter.reset()
+
+    # The users/college_sections relationship is cyclic, so metadata.drop_all()
+    # cannot order those unnamed foreign keys on PostgreSQL. Drop only tables
+    # declared by the test metadata; conftest has already enforced aura_test.
+    with engine.begin() as connection:
+        for table in reversed(tuple(Base.metadata.tables.values())):
+            connection.execute(
+                text(f'DROP TABLE IF EXISTS "{table.name}" CASCADE')
+            )
+
     Base.metadata.create_all(bind=engine)
+
+    # Most API tests register against the built-in legacy workspace. Mark that
+    # fixture workspace as legacy so those tests don't bypass real license
+    # checks or depend on a production activation key.
+    with SessionLocal() as seed_session:
+        legacy_college = (
+            seed_session.query(College)
+            .filter(College.slug == "aura-workspace")
+            .first()
+        )
+        if legacy_college is None:
+            legacy_college = College(
+                name="AURA Workspace",
+                slug="aura-workspace",
+                is_legacy=True,
+            )
+            seed_session.add(legacy_college)
+        else:
+            legacy_college.is_legacy = True
+        seed_session.commit()
 
     yield
 
-    Base.metadata.drop_all(bind=engine)
+    limiter.reset()
+    with engine.begin() as connection:
+        for table in reversed(tuple(Base.metadata.tables.values())):
+            connection.execute(
+                text(f'DROP TABLE IF EXISTS "{table.name}" CASCADE')
+            )
 
 
 @pytest.fixture

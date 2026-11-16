@@ -189,11 +189,9 @@ def test_ai_evaluation_is_saved_without_real_gemini(
 
     body = evaluation_response.json()
 
-    assert body["score"] == 8
-    assert body["feedback"] == (
-        "Clear answer; include a normal form example."
-    )
-    assert body["evaluated_at"] is not None
+    assert body["message"] == "Answer evaluated successfully"
+    assert "score" not in body
+    assert "feedback" not in body
 
 def test_other_user_cannot_generate_ai_question(
     client,

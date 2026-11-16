@@ -22,5 +22,5 @@ def get_gemini_client():
 def get_gemini_model() -> str:
     return os.getenv(
         "GEMINI_MODEL",
-        "gemini-3.6-flash",
+        "gemini-3.5-flash-lite",
     )

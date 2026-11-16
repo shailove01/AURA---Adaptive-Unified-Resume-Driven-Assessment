@@ -1,16 +1,25 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session
+from sqlalchemy import or_
 
-from app.auth.dependencies import get_current_user, get_owned_interview
+from app.auth.dependencies import (
+    get_accessible_interview,
+    get_current_user,
+    get_owned_interview,
+    get_report_interview,
+    require_staff,
+)
 from app.core.database import get_db
+from app.core.rate_limit import limiter
 from app.interview.answer_evaluator import GeminiEvaluationError
 from app.interview.enums import InterviewStatus
 from app.interview.question_generator import GeminiGenerationError
 from app.interview.service import (
     advance_interview_stage,
     change_interview_status,
+    complete_interview,
     create_interview as create_interview_service,
     create_interview_turn,
     evaluate_ai_interview_turn,
@@ -31,6 +40,7 @@ from app.interview.service import (
 from app.interview.state_machine import InvalidStageTransition
 from app.models.interview import Interview
 from app.models.user import User
+from app.models.college_section import CollegeSection
 from app.schemas.coding_submission import CodingSubmissionCreate,CodingSubmissionResponse
 from app.schemas.interview import (
     AdaptiveQuestionPlanResponse,
@@ -44,12 +54,15 @@ from app.schemas.interview import (
     InterviewTurnCreate,
     InterviewTurnEvaluationCreate,
     InterviewTurnEvaluationResponse,
+    InterviewTurnEvaluationStatusResponse,
+    InterviewReportTurnResponse,
     InterviewTurnResponse,
     InterviewListItemResponse,
-    CandidateDashboardResponse,
+    CandidateDashboardResponse
+    )
+from app.schemas.admin import ReportInterviewListItem
 
-
-)
+from app.schemas.resume import ResumeContextRequest
 from app.interview.judge0_client import (Judge0ConfigurationError,
                                          Judge0RequestError)
 
@@ -66,7 +79,8 @@ async def create_interview_endpoint(
     created_interview = create_interview_service(
         db=db,
         data=interview,
-        user_id=current_user.id
+        user_id=current_user.id,
+        college_id=current_user.college_id,
     )
 
     return {
@@ -76,7 +90,8 @@ async def create_interview_endpoint(
         "difficulty": created_interview.difficulty,
         "status" : created_interview.status,
         "coding_required" : created_interview.coding_required,
-        "current_stage" : created_interview.current_stage
+        "current_stage" : created_interview.current_stage,
+        "created_at": created_interview.created_at,
 
     }
 @router.get("/interviews",
@@ -94,7 +109,8 @@ def list_my_interviews_endpoint(db : Session = Depends(get_db),
             "difficulty": interview.difficulty,
             "status" : interview.status,
             "coding_required": interview.coding_required,
-            "current_stage": interview.current_stage
+            "current_stage": interview.current_stage,
+            "created_at": interview.created_at,
         }
         for interview in interviews
     ]
@@ -113,6 +129,56 @@ def get_candidate_dashboard_endpoint(
         user_id=current_user.id)
 
 
+
+
+@router.get(
+    "/reports/interviews",
+    response_model=list[ReportInterviewListItem],
+)
+def list_report_interviews_endpoint(
+    db: Session = Depends(get_db),
+    staff_user: User = Depends(require_staff),
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+):
+    query = (
+        db.query(Interview, User.full_name)
+        .outerjoin(User, User.id == Interview.user_id)
+        .filter(Interview.college_id == staff_user.college_id)
+    )
+    if not staff_user.is_admin:
+        section_mentorship = db.query(CollegeSection.id).filter(
+            CollegeSection.id == User.section_id,
+            CollegeSection.college_id == staff_user.college_id,
+            CollegeSection.mentor_user_id == staff_user.id,
+        ).exists()
+        query = query.filter(
+            or_(Interview.faculty_user_id == staff_user.id, section_mentorship)
+        )
+
+    interviews = (
+        query
+        .order_by(Interview.id.asc())
+        .offset(offset)
+        .limit(limit)
+        .all()
+    )
+
+    return [
+        {
+            "id": str(interview.id),
+            "candidate_name": candidate_name or "Candidate",
+            "role": interview.role,
+            "status": interview.status,
+            "current_stage": interview.current_stage,
+            "faculty_user_id": (
+                str(interview.faculty_user_id)
+                if interview.faculty_user_id is not None
+                else None
+            ),
+        }
+        for interview, candidate_name in interviews
+    ]
 
 
 @router.patch(
@@ -148,6 +214,37 @@ def update_interview_stage(
         "id": str(interview.id),
         "status": interview.status,
         "current_stage": interview.current_stage
+    }
+
+
+@router.post(
+    "/interviews/{interview_id}/complete",
+    response_model=InterviewLifecycleResponse,
+)
+def complete_interview_endpoint(
+    interview_id: UUID,
+    db: Session = Depends(get_db),
+    owned_interview: Interview = Depends(get_owned_interview),
+):
+    try:
+        interview = complete_interview(db=db, interview_id=interview_id)
+    except InvalidStageTransition as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        ) from exc
+
+    if interview is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Interview not found",
+        )
+
+    return {
+        "message": "Interview completed successfully",
+        "id": str(interview.id),
+        "status": interview.status,
+        "current_stage": interview.current_stage,
     }
 
 
@@ -330,7 +427,7 @@ def submit_interview_answer_endpoint(
 def get_interview_turns(
     interview_id: UUID,
     db: Session = Depends(get_db),
-    owned_interview: Interview = Depends(get_owned_interview)
+    accessible_interview: Interview = Depends(get_accessible_interview)
 ):
     turns = list_interview_turns(
         db=db,
@@ -352,6 +449,9 @@ def get_interview_turns(
             "question_text": turn.question_text,
             "candidate_answer": turn.candidate_answer,
             "created_at": turn.created_at,
+            "score": turn.score,
+            "feedback": turn.feedback,
+            "evaluated_at": turn.evaluated_at,
         }
         for turn in turns]
 
@@ -364,7 +464,7 @@ def evaluate_interview_turn_endpoint(
     turn_id: UUID,
     payload: InterviewTurnEvaluationCreate,
     db: Session = Depends(get_db),
-    owned_interview: Interview = Depends(get_owned_interview)
+    report_interview: Interview = Depends(get_report_interview)
 ):
     try:
         turn = evaluate_interview_turn(
@@ -400,7 +500,7 @@ def evaluate_interview_turn_endpoint(
 def get_interview_summary_endpoint(
     interview_id: UUID,
     db: Session = Depends(get_db),
-    owned_interview: Interview = Depends(get_owned_interview)
+    report_interview: Interview = Depends(get_report_interview)
 ):
     summary = get_interview_summary(
         db=db,
@@ -426,13 +526,45 @@ def get_interview_summary_endpoint(
     }
 
 @router.get(
+    "/reports/interviews/{interview_id}/turns",
+    response_model=list[InterviewReportTurnResponse],
+)
+def get_interview_report_turns_endpoint(
+    interview_id: UUID,
+    db: Session = Depends(get_db),
+    report_interview: Interview = Depends(get_report_interview),
+):
+    turns = list_interview_turns(db=db, interview_id=interview_id)
+    if turns is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Interview not found",
+        )
+
+    return [
+        {
+            "id": str(turn.id),
+            "interview_id": str(turn.interview_id),
+            "stage": turn.stage,
+            "sequence_number": turn.sequence_number,
+            "question_text": turn.question_text,
+            "candidate_answer": turn.candidate_answer,
+            "score": turn.score,
+            "feedback": turn.feedback,
+            "evaluated_at": turn.evaluated_at,
+        }
+        for turn in turns
+    ]
+
+
+@router.get(
     "/interviews/{interview_id}/next-question-plan",
     response_model=AdaptiveQuestionPlanResponse,
 )
 def get_adaptive_question_plan_endpoint(
     interview_id: UUID,
     db: Session = Depends(get_db),
-    owned_interview: Interview = Depends(get_owned_interview)
+    report_interview: Interview = Depends(get_report_interview)
 ):
     try:
         plan = get_adaptive_question_plan(
@@ -464,8 +596,11 @@ def get_adaptive_question_plan_endpoint(
     "/interviews/{interview_id}/generate-question",
     response_model=InterviewTurnResponse,
 )
+@limiter.limit("10/minute")
 def generate_ai_question_endpoint(
     interview_id: UUID,
+    request: Request,
+    payload: ResumeContextRequest | None = None,
     db: Session = Depends(get_db),
     owned_interview: Interview = Depends(get_owned_interview)
 ):
@@ -473,6 +608,7 @@ def generate_ai_question_endpoint(
         turn = generate_ai_interview_turn(
             db=db,
             interview_id=interview_id,
+            resume_text=payload.resume_text if payload else None,
         )
     except InvalidStageTransition as exc:
         raise HTTPException(
@@ -502,11 +638,13 @@ def generate_ai_question_endpoint(
 
 @router.post(
     "/interviews/{interview_id}/turns/{turn_id}/evaluate-ai",
-    response_model=InterviewTurnEvaluationResponse,
+    response_model=InterviewTurnEvaluationStatusResponse,
 )
+@limiter.limit("10/minute")
 def evaluate_ai_interview_turn_endpoint(
     interview_id: UUID,
     turn_id: UUID,
+    request: Request,
     db: Session = Depends(get_db),
     owned_interview: Interview = Depends(get_owned_interview)
 ):
@@ -536,16 +674,16 @@ def evaluate_ai_interview_turn_endpoint(
     return {
         "id": str(turn.id),
         "interview_id": str(turn.interview_id),
-        "score": turn.score,
-        "feedback": turn.feedback,
-        "evaluated_at": turn.evaluated_at,
+        "message": "Answer evaluated successfully",
     }
 
 
 @router.post("/interviews/{interview_id}/turns/{turn_id}/submissions",
              response_model = CodingSubmissionResponse)
+@limiter.limit("10/minute")
 def create_coding_submission_endpoint(interview_id : UUID,
                                       turn_id : UUID,
+                                      request: Request,
                                       payload: CodingSubmissionCreate,
                                       db : Session = Depends(get_db),
                                       owned_interview: Interview = Depends(get_owned_interview)):
@@ -611,10 +749,11 @@ def get_coding_submission_endpoint(interview_id : UUID,
 
 @router.post("/interviews/{interview_id}/turns/{turn_id}/submissions/""{submission_id}/execute",
              response_model=CodingSubmissionResponse)
-
+@limiter.limit("5/minute")
 def execute_coding_submission_endpoint(interview_id: UUID,
                                        turn_id: UUID,
                                        submission_id: UUID,
+                                       request: Request,
                                        db: Session = Depends(get_db),
                                        owned_interview: Interview = Depends(get_owned_interview)):
     try:
@@ -632,14 +771,12 @@ def execute_coding_submission_endpoint(interview_id: UUID,
 
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Code execution service is unavailable",
-        ) from exc
+            detail="Code execution service is unavailable") from exc
 
     if submission is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Coding submission not found",
-        )
+            detail="Coding submission not found")
 
     return {
         "id": str(submission.id),
@@ -657,11 +794,12 @@ def execute_coding_submission_endpoint(interview_id: UUID,
 @router.post( "/interviews/{interview_id}/turns/{turn_id}/submissions/"
              "{submission_id}/refresh",
              response_model=CodingSubmissionResponse)
-
+@limiter.limit("30/minute")
 def refresh_coding_submission_endpoint(
     interview_id : UUID,
     turn_id : UUID,
     submission_id : UUID,
+    request: Request,
     db : Session = Depends(get_db),
     owned_interview: Interview= Depends(get_owned_interview)):
 
