@@ -11,7 +11,8 @@ class EmailDeliveryConfigurationError(RuntimeError):
 
 
 def _send_via_brevo_api(
-    *, api_key: str, from_email: str, email: str, code: str
+    *, api_key: str, from_email: str, email: str, code: str,
+    subject: str, action: str,
 ) -> None:
     request = Request(
         "https://api.brevo.com/v3/smtp/email",
@@ -19,9 +20,9 @@ def _send_via_brevo_api(
             {
                 "sender": {"name": "AURA", "email": from_email},
                 "to": [{"email": email}],
-                "subject": "Your AURA verification code",
+                "subject": subject,
                 "textContent": (
-                    "Use this code to verify your AURA account:\n\n"
+                    f"Use this code to {action} your AURA account:\n\n"
                     f"{code}\n\n"
                     "This code expires in 10 minutes and can only be used once. "
                     "If you did not request it, you can ignore this email."
@@ -61,7 +62,7 @@ def _smtp_settings() -> tuple[str, int, str, str, str, bool]:
     return host, port, username, password, from_email, use_ssl
 
 
-def send_registration_otp(email: str, code: str) -> None:
+def _send_otp(email: str, code: str, *, subject: str, action: str) -> None:
     api_key = os.getenv("BREVO_API_KEY", "").strip()
     from_email = os.getenv("SMTP_FROM_EMAIL", "").strip()
     if api_key:
@@ -74,16 +75,18 @@ def send_registration_otp(email: str, code: str) -> None:
             from_email=from_email,
             email=email,
             code=code,
+            subject=subject,
+            action=action,
         )
         return
 
     host, port, username, password, from_email, use_ssl = _smtp_settings()
     message = EmailMessage()
-    message["Subject"] = "Your AURA verification code"
+    message["Subject"] = subject
     message["From"] = from_email
     message["To"] = email
     message.set_content(
-        "Use this code to verify your AURA account:\n\n"
+        f"Use this code to {action} your AURA account:\n\n"
         f"{code}\n\n"
         "This code expires in 10 minutes and can only be used once. "
         "If you did not request it, you can ignore this email."
@@ -106,3 +109,16 @@ def send_registration_otp(email: str, code: str) -> None:
             smtp.ehlo()
         smtp.login(username, password)
         smtp.send_message(message)
+
+
+def send_registration_otp(email: str, code: str) -> None:
+    _send_otp(email, code, subject="Your AURA verification code", action="verify")
+
+
+def send_password_reset_otp(email: str, code: str) -> None:
+    _send_otp(
+        email,
+        code,
+        subject="Your AURA password reset code",
+        action="reset the password for",
+    )

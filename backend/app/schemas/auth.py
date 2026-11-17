@@ -16,6 +16,16 @@ class RegistrationOtpVerifyRequest(BaseModel):
     code: str = Field(pattern=r"^\d{6}$")
 
 
+class CandidatePasswordResetRequest(BaseModel):
+    email: EmailStr
+
+
+class CandidatePasswordResetConfirm(BaseModel):
+    email: EmailStr
+    code: str = Field(pattern=r"^\d{6}$")
+    new_password: str = Field(min_length=8, max_length=128)
+
+
 class RegistrationOtpResponse(BaseModel):
     message: str
     verification_required: bool = True

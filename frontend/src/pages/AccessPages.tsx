@@ -66,6 +66,89 @@ export function AuthenticationPage({
   const [sectionId, setSectionId] = useState('')
   const [institutionError, setInstitutionError] = useState('')
   const [isLookingUpInstitution, setIsLookingUpInstitution] = useState(false)
+  const [showCandidateRecovery, setShowCandidateRecovery] = useState(false)
+  const [candidateRecoveryEmail, setCandidateRecoveryEmail] = useState(email)
+  const [candidateRecoveryCode, setCandidateRecoveryCode] = useState('')
+  const [candidateNewPassword, setCandidateNewPassword] = useState('')
+  const [candidatePasswordConfirmation, setCandidatePasswordConfirmation] = useState('')
+  const [candidateRecoveryFeedback, setCandidateRecoveryFeedback] = useState('')
+  const [candidateRecoveryError, setCandidateRecoveryError] = useState(false)
+  const [candidateCodeSent, setCandidateCodeSent] = useState(false)
+  const [candidateRecoveryComplete, setCandidateRecoveryComplete] = useState(false)
+  const [candidateRecoveryLoading, setCandidateRecoveryLoading] = useState(false)
+
+  async function handleCandidateRecovery(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (candidateRecoveryLoading) return
+    setCandidateRecoveryFeedback('')
+    setCandidateRecoveryError(false)
+    if (candidateCodeSent && candidateNewPassword !== candidatePasswordConfirmation) {
+      setCandidateRecoveryFeedback('The new passwords do not match.')
+      setCandidateRecoveryError(true)
+      return
+    }
+    setCandidateRecoveryLoading(true)
+    try {
+      const response = await fetch(
+        `${apiBaseUrl}/api/v1/auth/password-reset/${candidateCodeSent ? 'confirm' : 'request'}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(candidateCodeSent
+            ? { email: candidateRecoveryEmail.trim(), code: candidateRecoveryCode, new_password: candidateNewPassword }
+            : { email: candidateRecoveryEmail.trim() }),
+        },
+      )
+      const result: { detail?: string; message?: string } = await response.json()
+      if (!response.ok) throw new Error(result.detail ?? 'Could not complete password recovery.')
+      if (!candidateCodeSent) {
+        setCandidateCodeSent(true)
+        setCandidateRecoveryFeedback(result.message ?? 'If an active candidate account exists for this email, a reset code has been sent.')
+      } else {
+        setCandidateRecoveryComplete(true)
+        setCandidateRecoveryFeedback(result.message ?? 'Password reset. Sign in with your new password.')
+        setCandidateRecoveryCode('')
+        setCandidateNewPassword('')
+        setCandidatePasswordConfirmation('')
+      }
+    } catch (error) {
+      setCandidateRecoveryFeedback(error instanceof Error ? error.message : 'Could not reach the AURA server.')
+      setCandidateRecoveryError(true)
+    } finally {
+      setCandidateRecoveryLoading(false)
+    }
+  }
+
+  if (showCandidateRecovery && !isRegistering) {
+    if (candidateRecoveryComplete) {
+      return (
+        <section className="resume-field auth-recovery-form" aria-labelledby="candidate-recovery-complete-heading">
+          <h2 id="candidate-recovery-complete-heading">Password reset complete</h2>
+          <p className="auth-recovery-feedback" role="status">{candidateRecoveryFeedback}</p>
+          <button type="button" className="primary-button" onClick={() => { setShowCandidateRecovery(false); setCandidateRecoveryComplete(false); setCandidateCodeSent(false); setCandidateRecoveryFeedback(''); setCandidateRecoveryError(false) }}>Back to sign in</button>
+        </section>
+      )
+    }
+    return (
+      <form className="resume-field auth-recovery-form" onSubmit={(event) => void handleCandidateRecovery(event)}>
+        <h2>Reset candidate password</h2>
+        <p>We’ll email a short-lived code to your candidate account. Platform owner and college staff accounts use their separate recovery options.</p>
+        <label htmlFor="candidate-reset-email">Candidate email</label>
+        <input id="candidate-reset-email" type="email" autoComplete="username" value={candidateRecoveryEmail} onChange={(event) => setCandidateRecoveryEmail(event.currentTarget.value)} required />
+        {candidateCodeSent && <>
+          <label htmlFor="candidate-reset-code">Six-digit reset code</label>
+          <input id="candidate-reset-code" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" minLength={6} maxLength={6} value={candidateRecoveryCode} onChange={(event) => setCandidateRecoveryCode(event.currentTarget.value.replace(/\D/g, '').slice(0, 6))} placeholder="000000" required />
+          <label htmlFor="candidate-reset-password">New password</label>
+          <input id="candidate-reset-password" type="password" autoComplete="new-password" minLength={8} maxLength={128} value={candidateNewPassword} onChange={(event) => setCandidateNewPassword(event.currentTarget.value)} required />
+          <label htmlFor="candidate-reset-confirm">Confirm new password</label>
+          <input id="candidate-reset-confirm" type="password" autoComplete="new-password" minLength={8} maxLength={128} value={candidatePasswordConfirmation} onChange={(event) => setCandidatePasswordConfirmation(event.currentTarget.value)} required />
+        </>}
+        {candidateRecoveryFeedback && <p className={`auth-recovery-feedback${candidateRecoveryError ? ' is-error' : ''}`} role={candidateRecoveryError ? 'alert' : 'status'}>{candidateRecoveryFeedback}</p>}
+        <button type="submit" className="primary-button" disabled={candidateRecoveryLoading}>{candidateRecoveryLoading ? candidateCodeSent ? 'Resetting…' : 'Sending code…' : candidateCodeSent ? 'Reset password' : 'Send reset code'}</button>
+        <button type="button" className="text-button" onClick={() => { setShowCandidateRecovery(false); setCandidateRecoveryFeedback(''); setCandidateRecoveryError(false) }} disabled={candidateRecoveryLoading}>Back to sign in</button>
+      </form>
+    )
+  }
 
   if (isRegistering && registrationPending) {
     return (
@@ -315,6 +398,11 @@ export function AuthenticationPage({
           ? isRegistering ? 'Creating account…' : 'Signing in…'
           : isRegistering ? 'Create account' : 'Log in'}
       </button>
+      {!isRegistering && (
+        <button type="button" className="text-button" onClick={() => { setCandidateRecoveryEmail(email); setShowCandidateRecovery(true); setCandidateCodeSent(false); setCandidateRecoveryComplete(false); setCandidateRecoveryFeedback(''); setCandidateRecoveryError(false) }} disabled={isSubmitting}>
+          Forgot candidate password?
+        </button>
+      )}
       {!isRegistering && (
         <button type="button" className="text-button" onClick={() => { setShowOwnerRecovery(true); setRecoveryFeedback(''); setRecoveryHasError(false); setRecoveryComplete(false) }} disabled={isSubmitting}>
           Forgot platform owner password?
