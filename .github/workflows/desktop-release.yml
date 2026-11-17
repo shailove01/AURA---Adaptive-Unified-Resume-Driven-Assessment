@@ -1,0 +1,77 @@
+name: Build and publish AURA desktop update
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  release-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Check out AURA source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Set up stable Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Configure signed updater for this release
+        working-directory: frontend
+        env:
+          TAURI_UPDATER_PUBLIC_KEY: ${{ vars.TAURI_UPDATER_PUBLIC_KEY }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:TAURI_UPDATER_PUBLIC_KEY)) {
+            throw "Set the TAURI_UPDATER_PUBLIC_KEY repository variable before releasing."
+          }
+          @'
+          const fs = require('node:fs');
+          const configPath = 'src-tauri/tauri.conf.json';
+          const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+          config.bundle.createUpdaterArtifacts = true;
+          config.plugins = config.plugins || {};
+          config.plugins.updater = {
+            pubkey: process.env.TAURI_UPDATER_PUBLIC_KEY,
+            endpoints: [
+              'https://github.com/shailove01/AURA-Desktop-Releases/releases/latest/download/latest.json'
+            ],
+            windows: { installMode: 'passive' }
+          };
+          fs.writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`);
+          '@ | node
+
+      - name: Build and publish signed installers and updater manifest
+        uses: tauri-apps/tauri-action@v1
+        env:
+          VITE_API_BASE_URL: https://aura-api-demo.onrender.com
+          # This token is scoped to the public releases-only repository.
+          GITHUB_TOKEN: ${{ secrets.AURA_RELEASES_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: frontend
+          owner: shailove01
+          repo: AURA-Desktop-Releases
+          tagName: v__VERSION__
+          releaseCommitish: main
+          releaseName: AURA v__VERSION__
+          releaseBody: "AURA desktop installer and signed in-app update."
+          releaseDraft: false
+          prerelease: false
+          uploadUpdaterJson: true
+          updaterJsonPreferNsis: true
+          args: --bundles msi,nsis
