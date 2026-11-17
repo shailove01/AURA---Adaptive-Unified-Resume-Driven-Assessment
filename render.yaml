@@ -23,6 +23,8 @@ services:
         value: production
       - key: EMAIL_OTP_REQUIRED
         value: "true"
+      - key: BREVO_API_KEY
+        sync: false
       - key: SMTP_HOST
         sync: false
       - key: SMTP_PORT

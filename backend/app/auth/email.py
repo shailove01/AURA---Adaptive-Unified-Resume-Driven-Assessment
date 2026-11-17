@@ -1,11 +1,43 @@
+import json
 import os
 import smtplib
 import ssl
 from email.message import EmailMessage
+from urllib.request import Request, urlopen
 
 
 class EmailDeliveryConfigurationError(RuntimeError):
     pass
+
+
+def _send_via_brevo_api(
+    *, api_key: str, from_email: str, email: str, code: str
+) -> None:
+    request = Request(
+        "https://api.brevo.com/v3/smtp/email",
+        data=json.dumps(
+            {
+                "sender": {"name": "AURA", "email": from_email},
+                "to": [{"email": email}],
+                "subject": "Your AURA verification code",
+                "textContent": (
+                    "Use this code to verify your AURA account:\n\n"
+                    f"{code}\n\n"
+                    "This code expires in 10 minutes and can only be used once. "
+                    "If you did not request it, you can ignore this email."
+                ),
+            }
+        ).encode("utf-8"),
+        headers={
+            "accept": "application/json",
+            "api-key": api_key,
+            "content-type": "application/json",
+        },
+        method="POST",
+    )
+    with urlopen(request, timeout=10) as response:
+        if response.status not in (200, 201, 202):
+            raise RuntimeError("Brevo API returned an unexpected status")
 
 
 def _smtp_settings() -> tuple[str, int, str, str, str, bool]:
@@ -30,6 +62,21 @@ def _smtp_settings() -> tuple[str, int, str, str, str, bool]:
 
 
 def send_registration_otp(email: str, code: str) -> None:
+    api_key = os.getenv("BREVO_API_KEY", "").strip()
+    from_email = os.getenv("SMTP_FROM_EMAIL", "").strip()
+    if api_key:
+        if not from_email:
+            raise EmailDeliveryConfigurationError(
+                "SMTP_FROM_EMAIL must be set to a verified Brevo sender."
+            )
+        _send_via_brevo_api(
+            api_key=api_key,
+            from_email=from_email,
+            email=email,
+            code=code,
+        )
+        return
+
     host, port, username, password, from_email, use_ssl = _smtp_settings()
     message = EmailMessage()
     message["Subject"] = "Your AURA verification code"

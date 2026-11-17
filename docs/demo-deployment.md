@@ -15,11 +15,12 @@ database-backed `/health` endpoint.
 5. Set `RATE_LIMIT_STORAGE_URI` to a managed Redis TLS connection URL beginning
    with `rediss://`. Production startup intentionally fails without shared TLS
    storage so rate limits work across service instances and restarts.
-6. Configure the SMTP values for email verification: `SMTP_HOST` (for Brevo,
-   `smtp-relay.brevo.com`), `SMTP_PORT` (`587`), `SMTP_USE_SSL` (`false`),
-   `SMTP_USERNAME` (the Brevo SMTP login), `SMTP_PASSWORD` (the Brevo SMTP
-   key), and `SMTP_FROM_EMAIL` (a verified sender address). Enter credentials
-   only in Render's environment settings; never commit them. With
+6. Configure email verification with Brevo's HTTPS API: set `BREVO_API_KEY`
+   to a Brevo API key and `SMTP_FROM_EMAIL` to a verified sender address.
+   The API key is separate from the Brevo SMTP key. This uses HTTPS and works
+   on Render Free, which blocks outbound SMTP ports. Enter credentials only in
+   Render's environment settings; never commit them. SMTP settings remain
+   available as a fallback for hosts that allow outbound SMTP. With
    `EMAIL_OTP_REQUIRED=true`, candidate registration cannot complete until mail
    delivery is configured.
 7. Provide `JUDGE0_BASE_URL` only after Judge0 has a public HTTPS endpoint.

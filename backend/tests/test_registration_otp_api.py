@@ -139,7 +139,7 @@ def test_registration_mail_failure_does_not_leave_otp_challenge(
     )
 
     assert response.status_code == 503
-    assert "stage=smtp_send" in caplog.text
+    assert "stage=email_send" in caplog.text
     assert "error_type=SMTPAuthenticationError" in caplog.text
     assert "smtp_code=535" in caplog.text
     assert "do-not-log-this-secret" not in caplog.text

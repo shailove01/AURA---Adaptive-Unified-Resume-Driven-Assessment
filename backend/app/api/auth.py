@@ -402,21 +402,23 @@ def _start_candidate_registration_verification(
     stage = "database_prepare"
     try:
         db.flush()
-        stage = "smtp_send"
+        stage = "email_send"
         send_registration_otp(email, code)
         stage = "database_commit"
         db.commit()
     except Exception as exc:
-        # Log only safe diagnostic metadata. Exception messages from SMTP
-        # providers can include recipient details or other sensitive values.
+        # Log only safe diagnostic metadata. Provider exception messages can
+        # include recipient details or other sensitive values.
         smtp_code = getattr(exc, "smtp_code", None)
+        http_status = getattr(exc, "code", None)
         error_number = getattr(exc, "errno", None)
         logger.error(
             "Candidate registration verification failed "
-            "(stage=%s, error_type=%s, smtp_code=%s, errno=%s)",
+            "(stage=%s, error_type=%s, smtp_code=%s, http_status=%s, errno=%s)",
             stage,
             type(exc).__name__,
             smtp_code if isinstance(smtp_code, (int, str)) else None,
+            http_status if isinstance(http_status, int) else None,
             error_number if isinstance(error_number, int) else None,
         )
         db.rollback()
