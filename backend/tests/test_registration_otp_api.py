@@ -1,3 +1,4 @@
+import smtplib
 from datetime import datetime, timedelta, timezone
 
 from app.models.registration_otp import RegistrationOtp
@@ -119,12 +120,16 @@ def test_registration_mail_failure_does_not_leave_otp_challenge(
     client,
     db_session,
     monkeypatch,
+    caplog,
 ):
     monkeypatch.setenv("EMAIL_OTP_REQUIRED", "true")
     monkeypatch.setenv("JWT_SECRET_KEY", "otp-test-secret")
 
     def fail_to_send(email: str, code: str) -> None:
-        raise RuntimeError("SMTP unavailable")
+        raise smtplib.SMTPAuthenticationError(
+            535,
+            b"authentication failed; do-not-log-this-secret",
+        )
 
     monkeypatch.setattr("app.api.auth.send_registration_otp", fail_to_send)
 
@@ -134,6 +139,10 @@ def test_registration_mail_failure_does_not_leave_otp_challenge(
     )
 
     assert response.status_code == 503
+    assert "stage=smtp_send" in caplog.text
+    assert "error_type=SMTPAuthenticationError" in caplog.text
+    assert "smtp_code=535" in caplog.text
+    assert "do-not-log-this-secret" not in caplog.text
     assert db_session.query(RegistrationOtp).filter_by(
         email="otp-candidate@example.com"
     ).first() is None

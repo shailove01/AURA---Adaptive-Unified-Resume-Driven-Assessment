@@ -1,5 +1,6 @@
 from hashlib import sha256
 import hmac
+import logging
 import os
 import secrets
 from datetime import datetime, timedelta, timezone
@@ -43,6 +44,7 @@ from app.schemas.auth import (
 
 
 router = APIRouter(prefix="/auth",tags=["Authentication"])
+logger = logging.getLogger(__name__)
 
 
 def _get_activatable_college_license(db: Session, license_key: str):
@@ -397,11 +399,26 @@ def _start_candidate_registration_verification(
     challenge.send_count += 1
     challenge.failed_attempts = 0
 
+    stage = "database_prepare"
     try:
         db.flush()
+        stage = "smtp_send"
         send_registration_otp(email, code)
+        stage = "database_commit"
         db.commit()
     except Exception as exc:
+        # Log only safe diagnostic metadata. Exception messages from SMTP
+        # providers can include recipient details or other sensitive values.
+        smtp_code = getattr(exc, "smtp_code", None)
+        error_number = getattr(exc, "errno", None)
+        logger.error(
+            "Candidate registration verification failed "
+            "(stage=%s, error_type=%s, smtp_code=%s, errno=%s)",
+            stage,
+            type(exc).__name__,
+            smtp_code if isinstance(smtp_code, (int, str)) else None,
+            error_number if isinstance(error_number, int) else None,
+        )
         db.rollback()
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
