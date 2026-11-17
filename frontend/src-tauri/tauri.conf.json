@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "AURA",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "identifier": "com.shailove01.aura.desktop",
   "build": {
     "frontendDist": "../dist",
