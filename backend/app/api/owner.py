@@ -3,7 +3,7 @@ from hashlib import sha256
 import secrets
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import delete, func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -11,6 +11,8 @@ from sqlalchemy.orm import Session
 from app.auth.dependencies import require_platform_owner
 from app.college_access import get_college_license_status, latest_college_license
 from app.core.database import get_db
+from app.core.rate_limit import limiter
+from app.core.security import hash_password, verify_password
 from app.models.college import College
 from app.models.college_license import CollegeLicense
 from app.models.interview import Interview
@@ -19,15 +21,13 @@ from app.schemas.owner import (
     OwnerCollegeAccessUpdate,
     OwnerCollegeCreate,
     OwnerCollegeCreated,
+    OwnerCollegeDelete,
     OwnerCollegeExtend,
     OwnerCollegeExtended,
     OwnerCollegeListItem,
     OwnerRecoveryCodeSetup,
     OwnerRecoveryStatus,
 )
-from app.core.security import hash_password
-
-
 router = APIRouter(prefix="/owner", tags=["Platform Owner"])
 
 
@@ -308,12 +308,21 @@ def revoke_college_license(
 
 
 @router.delete("/colleges/{college_id}", status_code=status.HTTP_204_NO_CONTENT)
+@limiter.limit("3/hour")
 def delete_college_workspace(
     college_id: UUID,
-    confirm_name: str = Query(min_length=2, max_length=160),
+    request: Request,
+    payload: OwnerCollegeDelete,
     db: Session = Depends(get_db),
     owner: User = Depends(require_platform_owner),
 ):
+    if not verify_password(payload.current_password, owner.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Current password is incorrect",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
     college = (
         db.query(College)
         .filter(College.id == college_id)
@@ -322,9 +331,9 @@ def delete_college_workspace(
     )
     if college is None or college.is_legacy:
         raise HTTPException(status_code=404, detail="College not found")
-    if confirm_name.strip() != college.name:
+    if payload.confirm_name.strip() != college.name:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Workspace name confirmation does not match",
         )
 

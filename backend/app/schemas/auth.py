@@ -11,6 +11,17 @@ class UserRegister(BaseModel):
     section_id: UUID | None = None
 
 
+class RegistrationOtpVerifyRequest(BaseModel):
+    email: EmailStr
+    code: str = Field(pattern=r"^\d{6}$")
+
+
+class RegistrationOtpResponse(BaseModel):
+    message: str
+    verification_required: bool = True
+    expires_in_seconds: int = 600
+
+
 class CandidateSectionOption(BaseModel):
     id: UUID
     name: str

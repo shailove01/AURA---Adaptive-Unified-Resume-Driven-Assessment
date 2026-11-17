@@ -1,7 +1,10 @@
 from hashlib import sha256
+import hmac
+import os
+import secrets
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -12,8 +15,10 @@ from app.models.college import College
 from app.models.college_license import CollegeLicense
 from app.models.faculty_invitation import FacultyInvitation
 from app.models.college_section import CollegeSection
+from app.models.registration_otp import RegistrationOtp
 
 from app.auth.service import (UserAlreadyExistsError,authenticate_user,register_user)
+from app.auth.email import send_registration_otp
 from app.core.database import get_db
 from app.core.security import create_access_token, hash_password, verify_password
 from app.core.rate_limit import limiter
@@ -32,6 +37,8 @@ from app.schemas.auth import (
     OwnerRecoveryResetRequest,
     OwnerRecoveryResetResponse,
     CandidateInstitutionSectionsResponse,
+    RegistrationOtpResponse,
+    RegistrationOtpVerifyRequest,
 )
 
 
@@ -227,11 +234,44 @@ def accept_faculty_invitation(
     return {"college_name": college_name, "email": email}
 
 
-@router.post("/register",response_model=CurrentUserResponse,status_code=status.HTTP_201_CREATED)
+def _registration_otp_is_required() -> bool:
+    is_production = (
+        os.getenv("AURA_ENVIRONMENT", "").strip().lower() == "production"
+        or os.getenv("VERCEL") == "1"
+        or os.getenv("RENDER", "").strip().lower() == "true"
+    )
+    return is_production or os.getenv("EMAIL_OTP_REQUIRED", "false").strip().lower() in {
+        "1", "true", "yes", "on"
+    }
+
+
+def _registration_otp_digest(email: str, code: str) -> str:
+    secret = os.getenv("JWT_SECRET_KEY", "")
+    if not secret:
+        raise RuntimeError("JWT_SECRET_KEY is not configured")
+    message = f"aura-registration-otp:{email}:{code}".encode("utf-8")
+    return hmac.new(secret.encode("utf-8"), message, "sha256").hexdigest()
+
+
+def _registration_otp_response() -> dict:
+    return {
+        "message": "If this email is eligible for signup, a verification code has been sent. "
+        "It is valid for 10 minutes. Existing accounts can sign in instead.",
+        "verification_required": True,
+        "expires_in_seconds": 600,
+    }
+
+
+@router.post(
+    "/register",
+    response_model=CurrentUserResponse | RegistrationOtpResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
 @limiter.limit("5/hour")
 def register_endpoint(
     request: Request,
     payload: UserRegister,
+    response: Response,
     db: Session = Depends(get_db),
 ):
     college_id = None
@@ -271,14 +311,208 @@ def register_endpoint(
         section_id = section.id
 
     try:
-        return register_user(
+        if _registration_otp_is_required():
+            return _start_candidate_registration_verification(
+                db=db,
+                payload=payload,
+                college_id=college_id,
+                section_id=section_id,
+            )
+        user = register_user(
             db=db,
             data=payload,
             college_id=college_id,
             section_id=section_id,
         )
+        response.status_code = status.HTTP_201_CREATED
+        return user
     except UserAlreadyExistsError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT,detail=str(exc))
+
+
+def _start_candidate_registration_verification(
+    *,
+    db: Session,
+    payload: UserRegister,
+    college_id,
+    section_id,
+) -> dict:
+    email = str(payload.email).strip().lower()
+    now = datetime.now(timezone.utc)
+    password_hash = hash_password(payload.password)
+
+    # Opportunistically clean stale challenges so abandoned signup attempts
+    # do not accumulate indefinitely.
+    db.query(RegistrationOtp).filter(
+        RegistrationOtp.expires_at < now,
+        RegistrationOtp.send_window_started_at < now - timedelta(hours=1),
+    ).delete(synchronize_session=False)
+
+    # Keep the start response generic so it cannot be used to enumerate accounts.
+    if db.query(User.id).filter(func.lower(User.email) == email).first() is not None:
+        return _registration_otp_response()
+
+    challenge = (
+        db.query(RegistrationOtp)
+        .filter(RegistrationOtp.email == email)
+        .with_for_update()
+        .first()
+    )
+    if challenge is not None:
+        window_started_at = challenge.send_window_started_at
+        if window_started_at.tzinfo is None:
+            window_started_at = window_started_at.replace(tzinfo=timezone.utc)
+        if now - window_started_at >= timedelta(hours=1):
+            challenge.send_window_started_at = now
+            challenge.send_count = 0
+        if challenge.send_count >= 5:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Too many verification emails were requested. Try again later.",
+            )
+    else:
+        challenge = RegistrationOtp(
+            email=email,
+            full_name=payload.full_name.strip(),
+            password_hash=password_hash,
+            college_id=college_id,
+            section_id=section_id,
+            otp_digest="pending",
+            expires_at=now,
+            sent_at=now,
+            send_window_started_at=now,
+            send_count=0,
+            failed_attempts=0,
+        )
+        db.add(challenge)
+
+    code = f"{secrets.randbelow(1_000_000):06d}"
+    challenge.full_name = payload.full_name.strip()
+    challenge.password_hash = password_hash
+    challenge.college_id = college_id
+    challenge.section_id = section_id
+    challenge.otp_digest = _registration_otp_digest(email, code)
+    challenge.expires_at = now + timedelta(minutes=10)
+    challenge.sent_at = now
+    challenge.send_count += 1
+    challenge.failed_attempts = 0
+
+    try:
+        db.flush()
+        send_registration_otp(email, code)
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Email verification is temporarily unavailable. Please try again later.",
+        ) from exc
+
+    return _registration_otp_response()
+
+
+@router.post(
+    "/register/verify",
+    response_model=CurrentUserResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+@limiter.limit("10/hour")
+def verify_candidate_registration_otp(
+    request: Request,
+    payload: RegistrationOtpVerifyRequest,
+    db: Session = Depends(get_db),
+):
+    email = str(payload.email).strip().lower()
+    challenge = (
+        db.query(RegistrationOtp)
+        .filter(RegistrationOtp.email == email)
+        .with_for_update()
+        .first()
+    )
+    invalid_code = HTTPException(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        detail="The verification code is invalid or expired.",
+    )
+    if challenge is None:
+        raise invalid_code
+
+    now = datetime.now(timezone.utc)
+    expires_at = challenge.expires_at
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    if expires_at <= now:
+        db.delete(challenge)
+        db.commit()
+        raise invalid_code
+
+    if challenge.failed_attempts >= 5:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many incorrect codes. Request a new code and try again.",
+        )
+
+    expected_digest = challenge.otp_digest
+    submitted_digest = _registration_otp_digest(email, payload.code)
+    if not hmac.compare_digest(submitted_digest, expected_digest):
+        challenge.failed_attempts += 1
+        db.commit()
+        if challenge.failed_attempts >= 5:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Too many incorrect codes. Request a new code and try again.",
+            )
+        raise invalid_code
+
+    if db.query(User.id).filter(func.lower(User.email) == email).first() is not None:
+        db.delete(challenge)
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An account with this email already exists. Sign in instead.",
+        )
+
+    college = None
+    if challenge.college_id is not None:
+        college = db.get(College, challenge.college_id)
+        license_status, _ = (
+            get_college_license_status(db, college)
+            if college is not None
+            else ("UNLICENSED", None)
+        )
+        section_exists = db.query(CollegeSection.id).filter(
+            CollegeSection.id == challenge.section_id,
+            CollegeSection.college_id == challenge.college_id,
+        ).first()
+        if college is None or college.is_legacy or license_status != "ACTIVE" or section_exists is None:
+            db.delete(challenge)
+            db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="This institution or section is no longer available.",
+            )
+    else:
+        from app.auth.service import get_or_create_default_college
+        college = get_or_create_default_college(db)
+
+    user = User(
+        full_name=challenge.full_name,
+        email=email,
+        password_hash=challenge.password_hash,
+        college_id=challenge.college_id or college.id,
+        section_id=challenge.section_id,
+    )
+    db.add(user)
+    db.delete(challenge)
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An account with this email already exists. Sign in instead.",
+        ) from exc
+    db.refresh(user)
+    return user
 
 
 @router.get(

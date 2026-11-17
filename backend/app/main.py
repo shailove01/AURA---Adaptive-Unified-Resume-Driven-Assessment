@@ -17,11 +17,22 @@ from app.core.rate_limit import limiter
 
 load_dotenv()
 
+is_production = (
+    os.getenv("AURA_ENVIRONMENT", "").strip().lower() == "production"
+    or os.getenv("VERCEL") == "1"
+    or os.getenv("RENDER", "").strip().lower() == "true"
+)
+
 
 def _get_allowed_origins() -> list[str]:
+    default_origins = (
+        "http://tauri.localhost"
+        if is_production
+        else "http://localhost:3000,http://localhost:5173,http://tauri.localhost"
+    )
     configured_origins = os.getenv(
         "CORS_ORIGINS",
-        "http://localhost:3000,http://localhost:5173,http://tauri.localhost",
+        default_origins,
     )
     return [
         origin.strip()
@@ -35,7 +46,11 @@ allowed_origins = _get_allowed_origins()
 app = FastAPI(
     title = "AURA API",
     description = "Developed By Shailove Singh",
-    version = "1.0.0")
+    version = "1.0.0",
+    docs_url=None if is_production else "/docs",
+    redoc_url=None if is_production else "/redoc",
+    openapi_url=None if is_production else "/openapi.json",
+)
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 app.include_router(interview_router, prefix="/api/v1")
@@ -46,7 +61,7 @@ app.include_router(resume_router, prefix="/api/v1")
 app.include_router(owner_router, prefix="/api/v1")
 app.add_middleware(CORSMiddleware,
                    allow_origins=allowed_origins,
-                   allow_credentials=True,
+                   allow_credentials=False,
                    allow_methods=["GET","POST","PATCH","DELETE","OPTIONS"],
                    allow_headers=["Authorization","Content-Type"])
 

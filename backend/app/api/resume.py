@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile, status
+from starlette.concurrency import run_in_threadpool
 
 from app.auth.dependencies import get_current_user
 from app.models.user import User
@@ -45,7 +46,11 @@ async def parse_resume_endpoint(
         await file.close()
 
     try:
-        extracted_text = extract_resume_text(file_name, content)
+        extracted_text = await run_in_threadpool(
+            extract_resume_text,
+            file_name,
+            content,
+        )
     except ResumeParseError as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,

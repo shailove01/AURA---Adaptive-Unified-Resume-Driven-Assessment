@@ -21,6 +21,20 @@ services:
         value: "60"
       - key: AURA_ENVIRONMENT
         value: production
+      - key: EMAIL_OTP_REQUIRED
+        value: "true"
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USE_SSL
+        value: "false"
+      - key: SMTP_USERNAME
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: SMTP_FROM_EMAIL
+        sync: false
       - key: RATE_LIMIT_STORAGE_URI
         sync: false
       - key: GEMINI_API_KEY
@@ -28,7 +42,7 @@ services:
       - key: GEMINI_MODEL
         value: gemini-3.5-flash-lite
       - key: CORS_ORIGINS
-        value: http://tauri.localhost,http://localhost:3000,http://localhost:5173
+        value: http://tauri.localhost
       - key: JUDGE0_BASE_URL
         sync: false
       - key: JUDGE0_AUTH_TOKEN

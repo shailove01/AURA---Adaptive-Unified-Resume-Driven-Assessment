@@ -21,6 +21,11 @@ class OwnerCollegeAccessUpdate(BaseModel):
     is_suspended: bool
 
 
+class OwnerCollegeDelete(BaseModel):
+    confirm_name: str = Field(min_length=2, max_length=160)
+    current_password: str = Field(min_length=1, max_length=128)
+
+
 class OwnerRecoveryCodeSetup(BaseModel):
     recovery_code: str = Field(min_length=7, max_length=16)
 

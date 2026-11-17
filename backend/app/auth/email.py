@@ -1,0 +1,61 @@
+import os
+import smtplib
+import ssl
+from email.message import EmailMessage
+
+
+class EmailDeliveryConfigurationError(RuntimeError):
+    pass
+
+
+def _smtp_settings() -> tuple[str, int, str, str, str, bool]:
+    host = os.getenv("SMTP_HOST", "").strip()
+    username = os.getenv("SMTP_USERNAME", "").strip()
+    password = os.getenv("SMTP_PASSWORD", "")
+    from_email = os.getenv("SMTP_FROM_EMAIL", "").strip()
+    use_ssl = os.getenv("SMTP_USE_SSL", "false").strip().lower() in {
+        "1", "true", "yes", "on"
+    }
+    try:
+        port = int(os.getenv("SMTP_PORT", "587"))
+    except ValueError as exc:
+        raise EmailDeliveryConfigurationError("SMTP_PORT must be an integer") from exc
+
+    if not host or not username or not password or not from_email or not 1 <= port <= 65535:
+        raise EmailDeliveryConfigurationError(
+            "Email delivery is not configured. Set SMTP_HOST, SMTP_PORT, "
+            "SMTP_USERNAME, SMTP_PASSWORD, and SMTP_FROM_EMAIL."
+        )
+    return host, port, username, password, from_email, use_ssl
+
+
+def send_registration_otp(email: str, code: str) -> None:
+    host, port, username, password, from_email, use_ssl = _smtp_settings()
+    message = EmailMessage()
+    message["Subject"] = "Your AURA verification code"
+    message["From"] = from_email
+    message["To"] = email
+    message.set_content(
+        "Use this code to verify your AURA account:\n\n"
+        f"{code}\n\n"
+        "This code expires in 10 minutes and can only be used once. "
+        "If you did not request it, you can ignore this email."
+    )
+
+    if use_ssl:
+        smtp_connection = smtplib.SMTP_SSL(
+            host,
+            port,
+            timeout=10,
+            context=ssl.create_default_context(),
+        )
+    else:
+        smtp_connection = smtplib.SMTP(host, port, timeout=10)
+
+    with smtp_connection as smtp:
+        if not use_ssl:
+            smtp.ehlo()
+            smtp.starttls(context=ssl.create_default_context())
+            smtp.ehlo()
+        smtp.login(username, password)
+        smtp.send_message(message)

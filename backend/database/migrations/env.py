@@ -32,6 +32,7 @@ from app.models.college_license import CollegeLicense
 from app.models.user import User
 from app.models.faculty_invitation import FacultyInvitation
 from app.models.college_section import CollegeSection
+from app.models.registration_otp import RegistrationOtp
 target_metadata = Base.metadata
 
 # other values from the config, defined by the needs of env.py,
