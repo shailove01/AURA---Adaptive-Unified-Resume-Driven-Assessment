@@ -1,4 +1,23 @@
-import type { ChangeEvent } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent } from 'react'
+
+type VoiceResult = { isFinal: boolean; 0: { transcript: string } }
+type VoiceRecognitionEvent = Event & { results: ArrayLike<VoiceResult> }
+type VoiceRecognitionErrorEvent = Event & { error: string }
+type VoiceRecognition = {
+  lang: string
+  continuous: boolean
+  interimResults: boolean
+  onresult: ((event: VoiceRecognitionEvent) => void) | null
+  onerror: ((event: VoiceRecognitionErrorEvent) => void) | null
+  onend: (() => void) | null
+  start: () => void
+  stop: () => void
+  abort: () => void
+}
+type VoiceRecognitionWindow = Window & {
+  SpeechRecognition?: new () => VoiceRecognition
+  webkitSpeechRecognition?: new () => VoiceRecognition
+}
 
 type CodingLanguage = 'python' | 'javascript' | 'java' | 'cpp'
 
@@ -56,10 +75,103 @@ export function CandidateQuestionPage({
   onSubmitAnswer,
 }: CandidateQuestionPageProps) {
   const isCodingQuestion = stage === 'CODING'
+  const [voiceLanguage, setVoiceLanguage] = useState('en-IN')
+  const voiceScope = `${stage}:${question}`
+  const [listeningScope, setListeningScope] = useState('')
+  const [voiceMessage, setVoiceMessage] = useState({ scope: '', text: '' })
+  const recognitionRef = useRef<VoiceRecognition | null>(null)
+  const voiceBaseTextRef = useRef('')
+  const isListening = listeningScope === voiceScope && voiceScope !== ''
+  const voiceStatus = voiceMessage.scope === voiceScope ? voiceMessage.text : ''
   const codeEntryDisabled = isRunningCode
     || codingExecutionStatus === 'RUNNING'
     || savingAnswer
     || answerEvaluated
+
+  useEffect(() => () => {
+    recognitionRef.current?.abort()
+    window.speechSynthesis?.cancel()
+  }, [])
+
+  useEffect(() => {
+    const activeRecognition = recognitionRef.current
+    recognitionRef.current = null
+    activeRecognition?.abort()
+    window.speechSynthesis?.cancel()
+  }, [question, stage])
+
+  function setVoiceStatus(text: string) {
+    setVoiceMessage({ scope: voiceScope, text })
+  }
+
+  function readQuestionAloud() {
+    if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) {
+      setVoiceStatus('Read-aloud is not available in this app. You can read the question above.')
+      return
+    }
+
+    window.speechSynthesis.cancel()
+    const utterance = new SpeechSynthesisUtterance(question)
+    utterance.lang = voiceLanguage
+    utterance.onend = () => setVoiceStatus('Question read aloud.')
+    utterance.onerror = () => setVoiceStatus('Could not read the question aloud. You can read it above.')
+    setVoiceStatus('Reading the question aloud…')
+    window.speechSynthesis.speak(utterance)
+  }
+
+  function startVoiceAnswer() {
+    const Recognition = (window as VoiceRecognitionWindow).SpeechRecognition
+      ?? (window as VoiceRecognitionWindow).webkitSpeechRecognition
+    if (!Recognition) {
+      setVoiceStatus('Live speech transcription is not available in this app. You can type your answer instead.')
+      return
+    }
+
+    try {
+      const recognition = new Recognition()
+      recognition.lang = voiceLanguage
+      recognition.continuous = true
+      recognition.interimResults = true
+      voiceBaseTextRef.current = answeredText.trim()
+        ? `${answeredText.trim()}\n`
+        : ''
+      recognition.onresult = (event) => {
+        const transcript = Array.from(event.results)
+          .map((result) => result[0].transcript)
+          .join('')
+        onAnswerChange(`${voiceBaseTextRef.current}${transcript}`.slice(0, 20_000))
+      }
+      recognition.onerror = (event) => {
+        const message = event.error === 'not-allowed' || event.error === 'service-not-allowed'
+          ? 'Microphone access was blocked. Allow it in Windows/app settings, or type your answer.'
+          : event.error === 'no-speech'
+            ? 'No speech was detected. Try again or type your answer.'
+            : 'Speech transcription stopped. Your draft is still here; you can edit it or type more.'
+        setVoiceStatus(message)
+        setListeningScope('')
+      }
+      recognition.onend = () => {
+        if (recognitionRef.current === recognition) {
+          recognitionRef.current = null
+          setListeningScope('')
+        }
+      }
+      recognitionRef.current = recognition
+      setVoiceStatus('Listening… Stop when you are ready to review your transcript.')
+      setListeningScope(voiceScope)
+      recognition.start()
+    } catch {
+      recognitionRef.current = null
+      setListeningScope('')
+      setVoiceStatus('Could not start speech input. Check microphone access, or type your answer.')
+    }
+  }
+
+  function stopVoiceAnswer() {
+    recognitionRef.current?.stop()
+    setListeningScope('')
+    setVoiceStatus('Transcript ready. Review or edit it before submitting.')
+  }
 
   return (
     <>
@@ -136,6 +248,44 @@ export function CandidateQuestionPage({
         </div>
       ) : (
         <div className="answer-field">
+          <section className={`voice-practice${isListening ? ' is-listening' : ''}`} aria-labelledby="voice-practice-heading">
+            <div className="voice-practice-heading-row">
+              <div className="voice-orb" aria-hidden="true"><span /></div>
+              <div>
+                <h2 id="voice-practice-heading">Voice practice</h2>
+                <p>Hear the question and speak your answer. The transcript appears below.</p>
+              </div>
+            </div>
+            <div className="voice-practice-controls">
+              <label htmlFor="voice-language">Speech language</label>
+              <select
+                id="voice-language"
+                value={voiceLanguage}
+                onChange={(event) => setVoiceLanguage(event.currentTarget.value)}
+                disabled={isListening || savingAnswer || answerEvaluated}
+              >
+                <option value="en-IN">English (India)</option>
+                <option value="en-US">English (United States)</option>
+                <option value="en-GB">English (United Kingdom)</option>
+              </select>
+              <button type="button" className="secondary-button" onClick={readQuestionAloud} disabled={savingAnswer || answerEvaluated}>
+                Read question aloud
+              </button>
+              {isListening ? (
+                <button type="button" className="secondary-button" onClick={stopVoiceAnswer}>
+                  Stop listening
+                </button>
+              ) : (
+                <button type="button" className="secondary-button" onClick={startVoiceAnswer} disabled={savingAnswer || answerEvaluated}>
+                  Start voice answer
+                </button>
+              )}
+            </div>
+            {voiceStatus && <p className="voice-status" role="status" aria-live="polite">{voiceStatus}</p>}
+            <p className="voice-privacy-note">
+              Your browser may process speech to create the transcript. AURA does not record or save audio; review and edit the text before submitting.
+            </p>
+          </section>
           <label htmlFor="candidate-answer">Your answer</label>
           <textarea
             id="candidate-answer"
@@ -145,8 +295,8 @@ export function CandidateQuestionPage({
             }
             rows={6}
             maxLength={20_000}
-            placeholder="Type your answer here..."
-            disabled={savingAnswer || answerEvaluated}
+            placeholder={isListening ? 'Your spoken answer will appear here…' : 'Type your answer here or use voice practice…'}
+            disabled={savingAnswer || answerEvaluated || isListening}
           />
           {!answerEvaluated && (
             <button
