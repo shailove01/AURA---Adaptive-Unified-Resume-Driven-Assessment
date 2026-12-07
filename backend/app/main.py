@@ -1,6 +1,45 @@
 
 import os
 from dotenv import load_dotenv
+
+load_dotenv()
+
+is_production = (
+    os.getenv("AURA_ENVIRONMENT", "").strip().lower() == "production"
+    or os.getenv("VERCEL") == "1"
+    or os.getenv("RENDER", "").strip().lower() == "true"
+)
+
+
+def _scrub_sentry_event(event, hint):
+    """Keep request payloads, credentials, and user identity out of telemetry."""
+    request_data = event.get("request")
+    if isinstance(request_data, dict):
+        for key in ("data", "cookies", "query_string"):
+            request_data.pop(key, None)
+        headers = request_data.get("headers")
+        if isinstance(headers, dict):
+            for name in list(headers):
+                if name.lower() in {"authorization", "cookie", "set-cookie"}:
+                    headers.pop(name, None)
+    event.pop("user", None)
+    return event
+
+
+sentry_dsn = os.getenv("SENTRY_DSN", "").strip()
+if sentry_dsn:
+    import sentry_sdk
+
+    sentry_sdk.init(
+        dsn=sentry_dsn,
+        environment=os.getenv(
+            "SENTRY_ENVIRONMENT", "production" if is_production else "development"
+        ),
+        send_default_pii=False,
+        traces_sample_rate=0.0,
+        before_send=_scrub_sentry_event,
+    )
+
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi import Depends, FastAPI, HTTPException, Request, status
 from slowapi import _rate_limit_exceeded_handler
@@ -14,15 +53,6 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.rate_limit import limiter
-
-load_dotenv()
-
-is_production = (
-    os.getenv("AURA_ENVIRONMENT", "").strip().lower() == "production"
-    or os.getenv("VERCEL") == "1"
-    or os.getenv("RENDER", "").strip().lower() == "true"
-)
-
 
 def _get_allowed_origins() -> list[str]:
     default_origins = (

@@ -34,6 +34,7 @@ jobs:
         working-directory: frontend
         env:
           TAURI_UPDATER_PUBLIC_KEY: ${{ vars.TAURI_UPDATER_PUBLIC_KEY }}
+          VITE_SENTRY_DSN: ${{ vars.SENTRY_FRONTEND_DSN }}
         run: |
           if ([string]::IsNullOrWhiteSpace($env:TAURI_UPDATER_PUBLIC_KEY)) {
             throw "Set the TAURI_UPDATER_PUBLIC_KEY repository variable before releasing."
@@ -51,13 +52,26 @@ jobs:
             ],
             windows: { installMode: 'passive' }
           };
+          if (process.env.VITE_SENTRY_DSN) {
+            const sentryOrigin = new URL(process.env.VITE_SENTRY_DSN).origin;
+            const connectSources = config.app?.security?.csp?.['connect-src'];
+            if (!Array.isArray(connectSources)) {
+              throw new Error('Expected app.security.csp.connect-src to be an array.');
+            }
+            if (!connectSources.includes(sentryOrigin)) {
+              connectSources.push(sentryOrigin);
+            }
+          }
+          const appVersion = config.version;
           fs.writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`);
+          fs.appendFileSync(process.env.GITHUB_ENV, `VITE_APP_VERSION=${appVersion}\n`);
           '@ | node
 
       - name: Build and publish signed installers and updater manifest
         uses: tauri-apps/tauri-action@v1
         env:
           VITE_API_BASE_URL: https://aura-api-demo.onrender.com
+          VITE_SENTRY_DSN: ${{ vars.SENTRY_FRONTEND_DSN }}
           # This token is scoped to the public releases-only repository.
           GITHUB_TOKEN: ${{ secrets.AURA_RELEASES_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
