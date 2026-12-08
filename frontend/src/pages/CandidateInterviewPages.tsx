@@ -79,6 +79,7 @@ type CandidateFeedbackPageProps = {
   onComplete: () => void
   onContinue: () => void
   fluencyEstimate: CandidateFluencyEstimate | null
+  evaluation: { score: number; feedback: string } | null
 }
 
 export function CandidateQuestionPage({
@@ -403,6 +404,7 @@ export function CandidateFeedbackPage({
   isCompleting,
   isGenerating,
   fluencyEstimate,
+  evaluation,
   onComplete,
   onContinue,
 }: CandidateFeedbackPageProps) {
@@ -416,6 +418,16 @@ export function CandidateFeedbackPage({
         <h3>Your response</h3>
         <pre>{stage === 'CODING' ? sourceCode : answer}</pre>
       </article>
+      {evaluation && (
+        <section className="candidate-ai-feedback" aria-labelledby="candidate-ai-feedback-heading">
+          <div className="candidate-ai-feedback-heading">
+            <h3 id="candidate-ai-feedback-heading">AI practice feedback</h3>
+            <strong>{evaluation.score}<small>/10</small></strong>
+          </div>
+          <p>{evaluation.feedback}</p>
+          <small>Use this as practice guidance; it is not a hiring decision.</small>
+        </section>
+      )}
       {fluencyEstimate && (
         <section className="fluency-estimate" aria-labelledby="fluency-estimate-heading">
           <div className="fluency-estimate-score">

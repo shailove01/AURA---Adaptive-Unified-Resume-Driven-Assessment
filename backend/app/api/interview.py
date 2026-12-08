@@ -44,6 +44,7 @@ from app.models.college_section import CollegeSection
 from app.schemas.coding_submission import CodingSubmissionCreate,CodingSubmissionResponse
 from app.schemas.interview import (
     AdaptiveQuestionPlanResponse,
+    InterviewAIEvaluationResponse,
     InterviewAnswerCreate,
     InterviewCreate,
     InterviewLifecycleResponse,
@@ -54,7 +55,6 @@ from app.schemas.interview import (
     InterviewTurnCreate,
     InterviewTurnEvaluationCreate,
     InterviewTurnEvaluationResponse,
-    InterviewTurnEvaluationStatusResponse,
     InterviewReportTurnResponse,
     InterviewTurnResponse,
     InterviewListItemResponse,
@@ -638,7 +638,7 @@ def generate_ai_question_endpoint(
 
 @router.post(
     "/interviews/{interview_id}/turns/{turn_id}/evaluate-ai",
-    response_model=InterviewTurnEvaluationStatusResponse,
+    response_model=InterviewAIEvaluationResponse,
 )
 @limiter.limit("10/minute")
 def evaluate_ai_interview_turn_endpoint(
@@ -675,6 +675,9 @@ def evaluate_ai_interview_turn_endpoint(
         "id": str(turn.id),
         "interview_id": str(turn.interview_id),
         "message": "Answer evaluated successfully",
+        "score": turn.score,
+        "feedback": turn.feedback,
+        "evaluated_at": turn.evaluated_at,
     }
 
 

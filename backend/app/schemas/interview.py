@@ -119,6 +119,15 @@ class InterviewTurnEvaluationStatusResponse(BaseModel):
     message: str
 
 
+class InterviewAIEvaluationResponse(BaseModel):
+    id: str
+    interview_id: str
+    message: str
+    score: int = Field(ge=0, le=10)
+    feedback: str = Field(min_length=1, max_length=5_000)
+    evaluated_at: datetime
+
+
 class InterviewReportTurnResponse(BaseModel):
     id: str
     interview_id: str

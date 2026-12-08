@@ -230,6 +230,11 @@ type InterviewTurn = {
   evaluated_at?: string | null
 }
 
+type CandidateEvaluation = {
+  score: number
+  feedback: string
+}
+
 function getNextStage(
   stage: InterviewStage,
   codingRequired: boolean,
@@ -342,6 +347,7 @@ function App() {
   const[turnId, setTurnId] = useState('')
   const[answeredText, setAnsweredText] = useState('')
   const [fluencyEstimate, setFluencyEstimate] = useState<CandidateFluencyEstimate | null>(null)
+  const [candidateEvaluation, setCandidateEvaluation] = useState<CandidateEvaluation | null>(null)
   const[savingAnswer, setSavingAnswer] = useState(false)
   const [answerEvaluated, setAnswerEvaluated] = useState(false)
   const [codingLanguage, setCodingLanguage] = useState<CodingLanguage>('python')
@@ -1169,6 +1175,7 @@ function App() {
     setFirstQuestion('')
     setTurnId('')
     setAnsweredText('')
+    setCandidateEvaluation(null)
     setAnswerEvaluated(false)
     setSourceCode('')
     setCodingSubmissionId('')
@@ -1203,6 +1210,7 @@ function App() {
     setFirstQuestion('')
     setTurnId('')
     setAnsweredText('')
+    setCandidateEvaluation(null)
     setAnswerEvaluated(false)
     setSourceCode('')
     setCodingSubmissionId('')
@@ -1268,6 +1276,11 @@ function App() {
         setFirstQuestion(latestTurn.question_text)
         setTurnId(latestTurn.id)
         setAnsweredText(latestTurn.candidate_answer ?? '')
+        setCandidateEvaluation(
+          typeof latestTurn.score === 'number' && latestTurn.feedback
+            ? { score: latestTurn.score, feedback: latestTurn.feedback }
+            : null,
+        )
         setAnswerEvaluated(latestTurn.evaluated_at != null || latestTurn.score != null)
       }
 
@@ -1427,6 +1440,7 @@ function App() {
       setFirstQuestion('')
       setTurnId('')
       setAnsweredText('')
+      setCandidateEvaluation(null)
       setFluencyEstimate(null)
       setAnswerEvaluated(false)
       setSourceCode('')
@@ -1565,6 +1579,7 @@ function App() {
       const generatedStage = result.stage ?? stageForQuestion
       setCurrentStage(generatedStage)
       setAnsweredText('')
+      setCandidateEvaluation(null)
       setFluencyEstimate(null)
       setAnswerEvaluated(false)
       setQuestionStage(generatedStage)
@@ -1634,7 +1649,12 @@ function App() {
         },
       )
 
-      const evaluationResult: { message?: string; detail?: string } =
+      const evaluationResult: {
+        message?: string
+        detail?: string
+        score?: number
+        feedback?: string
+      } =
         await evaluationResponse.json()
 
       if (!evaluationResponse.ok) {
@@ -1647,10 +1667,36 @@ function App() {
           setMessageIsError(true)
           return false
         }
+        const turnsResponse = await fetch(
+          `${API_BASE_URL}/api/v1/interviews/${interviewId}/turns`,
+          { headers: { Authorization: `Bearer ${accessToken}` } },
+        )
+        const turns: InterviewTurn[] = await turnsResponse.json()
+        const savedTurn = turnsResponse.ok && Array.isArray(turns)
+          ? turns.find((turn) => turn.id === turnId)
+          : undefined
+        if (typeof savedTurn?.score !== 'number' || !savedTurn.feedback) {
+          setMessage('The answer was evaluated, but its feedback could not be loaded. Reopen this practice to view it.')
+          setMessageIsError(true)
+          return false
+        }
+        setCandidateEvaluation({ score: savedTurn.score, feedback: savedTurn.feedback })
       } else if (!evaluationResult.message) {
         setMessage('The evaluation response was incomplete. Please try again.')
         setMessageIsError(true)
         return false
+      } else if (
+        typeof evaluationResult.score !== 'number'
+        || !evaluationResult.feedback?.trim()
+      ) {
+        setMessage('The evaluation response did not include feedback. Please try again.')
+        setMessageIsError(true)
+        return false
+      } else {
+        setCandidateEvaluation({
+          score: evaluationResult.score,
+          feedback: evaluationResult.feedback.trim(),
+        })
       }
 
       setAnswerEvaluated(true)
@@ -2348,6 +2394,7 @@ function App() {
               onComplete={() => void handleCompleteInterview()}
               onContinue={() => void handleGenerateQuestion()}
               fluencyEstimate={fluencyEstimate}
+              evaluation={candidateEvaluation}
             />
           )}
         </section>
