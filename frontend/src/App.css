@@ -2302,6 +2302,63 @@ main {
   font-size: 0.78rem;
 }
 
+.voice-live-caption {
+  margin: 8px 0 0;
+  color: var(--brand);
+  font-size: 0.88rem;
+  font-weight: 650;
+}
+
+.fluency-estimate-note {
+  margin: 8px 0 0;
+  color: var(--text);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+.fluency-estimate {
+  display: grid;
+  gap: 10px;
+  margin: 20px 0 24px;
+  padding: 18px 20px;
+  border: 1px solid color-mix(in srgb, var(--brand) 35%, var(--border));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--brand) 6%, var(--bg));
+}
+
+.fluency-estimate-score {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  color: var(--text-h);
+  font-weight: 700;
+}
+
+.fluency-estimate-score strong {
+  color: var(--brand);
+  font-size: 1.8rem;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.fluency-estimate-score strong small {
+  margin-left: 2px;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.fluency-estimate p,
+.fluency-estimate > small {
+  margin: 0;
+  color: var(--text);
+  line-height: 1.5;
+}
+
+.fluency-estimate > small {
+  font-size: 0.78rem;
+}
+
 @keyframes voice-orb-pulse {
   50% {
     transform: scale(1.07);

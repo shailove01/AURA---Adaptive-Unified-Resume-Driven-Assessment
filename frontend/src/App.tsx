@@ -4,6 +4,7 @@ import {
   CandidateAlreadyAnsweredPage,
   CandidateFeedbackPage,
   CandidateQuestionPage,
+  type CandidateFluencyEstimate,
 } from './pages/CandidateInterviewPages'
 import {
   CandidateResumePage,
@@ -340,6 +341,7 @@ function App() {
   const [isGeneratingQuestion, setIsGeneratingQuestion] = useState(false)
   const[turnId, setTurnId] = useState('')
   const[answeredText, setAnsweredText] = useState('')
+  const [fluencyEstimate, setFluencyEstimate] = useState<CandidateFluencyEstimate | null>(null)
   const[savingAnswer, setSavingAnswer] = useState(false)
   const [answerEvaluated, setAnswerEvaluated] = useState(false)
   const [codingLanguage, setCodingLanguage] = useState<CodingLanguage>('python')
@@ -1425,6 +1427,7 @@ function App() {
       setFirstQuestion('')
       setTurnId('')
       setAnsweredText('')
+      setFluencyEstimate(null)
       setAnswerEvaluated(false)
       setSourceCode('')
       setCodingSubmissionId('')
@@ -1562,6 +1565,7 @@ function App() {
       const generatedStage = result.stage ?? stageForQuestion
       setCurrentStage(generatedStage)
       setAnsweredText('')
+      setFluencyEstimate(null)
       setAnswerEvaluated(false)
       setQuestionStage(generatedStage)
       setFirstQuestion(result.question_text)
@@ -2318,6 +2322,7 @@ function App() {
               onCodingLanguageChange={setCodingLanguage}
               onSourceCodeChange={setSourceCode}
               onAnswerChange={setAnsweredText}
+              onFluencyEstimateChange={setFluencyEstimate}
               onRetryEvaluation={() => void saveAndEvaluateAnswer(pendingCodeAnswer)}
               onCheckCodeResult={() => void handleCheckCodeResult()}
               onRunCode={() => void handleRunCode()}
@@ -2342,6 +2347,7 @@ function App() {
               isGenerating={isGeneratingQuestion}
               onComplete={() => void handleCompleteInterview()}
               onContinue={() => void handleGenerateQuestion()}
+              fluencyEstimate={fluencyEstimate}
             />
           )}
         </section>
