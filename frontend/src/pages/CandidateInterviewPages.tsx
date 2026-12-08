@@ -79,7 +79,13 @@ type CandidateFeedbackPageProps = {
   onComplete: () => void
   onContinue: () => void
   fluencyEstimate: CandidateFluencyEstimate | null
-  evaluation: { score: number; feedback: string } | null
+  evaluation: {
+    score: number
+    feedback: string
+    relevance_score: number | null
+    evidence_score: number | null
+    completeness_score: number | null
+  } | null
 }
 
 export function CandidateQuestionPage({
@@ -424,8 +430,26 @@ export function CandidateFeedbackPage({
             <h3 id="candidate-ai-feedback-heading">AI practice feedback</h3>
             <strong>{evaluation.score}<small>/10</small></strong>
           </div>
+          {evaluation.relevance_score !== null
+            && evaluation.evidence_score !== null
+            && evaluation.completeness_score !== null && (
+              <div className="candidate-rubric" aria-label="Answer score breakdown">
+                <div className="candidate-rubric-item">
+                  <span>Relevance</span>
+                  <strong>{evaluation.relevance_score}<small>/10</small></strong>
+                </div>
+                <div className="candidate-rubric-item">
+                  <span>Evidence &amp; reasoning</span>
+                  <strong>{evaluation.evidence_score}<small>/10</small></strong>
+                </div>
+                <div className="candidate-rubric-item">
+                  <span>Completeness</span>
+                  <strong>{evaluation.completeness_score}<small>/10</small></strong>
+                </div>
+              </div>
+            )}
           <p>{evaluation.feedback}</p>
-          <small>Use this as practice guidance; it is not a hiring decision.</small>
+          <small>Practice guidance based on answer content only. It does not assess accent or fluency and is not a hiring decision.</small>
         </section>
       )}
       {fluencyEstimate && (

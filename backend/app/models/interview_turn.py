@@ -33,6 +33,9 @@ class InterviewTurn(Base):
     question_text = Column(Text, nullable=False)
     candidate_answer = Column(Text, nullable=True)
     score = Column(Integer, nullable=True)
+    relevance_score = Column(Integer, nullable=True)
+    evidence_score = Column(Integer, nullable=True)
+    completeness_score = Column(Integer, nullable=True)
     feedback = Column(Text, nullable=True)
     evaluated_at = Column(DateTime(timezone=True),
                           nullable=True)

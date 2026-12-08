@@ -174,6 +174,9 @@ def test_ai_evaluation_is_saved_without_real_gemini(
         "app.interview.service.evaluate_interview_answer",
         lambda **kwargs: {
             "score": 8,
+            "relevance_score": 8,
+            "evidence_score": 7,
+            "completeness_score": 9,
             "feedback": (
                 "Clear answer; include a normal form example."
             ),
@@ -191,6 +194,9 @@ def test_ai_evaluation_is_saved_without_real_gemini(
 
     assert body["message"] == "Answer evaluated successfully"
     assert body["score"] == 8
+    assert body["relevance_score"] == 8
+    assert body["evidence_score"] == 7
+    assert body["completeness_score"] == 9
     assert body["feedback"] == "Clear answer; include a normal form example."
     assert body["evaluated_at"] is not None
 

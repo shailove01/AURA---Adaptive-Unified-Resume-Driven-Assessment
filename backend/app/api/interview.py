@@ -450,6 +450,9 @@ def get_interview_turns(
             "candidate_answer": turn.candidate_answer,
             "created_at": turn.created_at,
             "score": turn.score,
+            "relevance_score": turn.relevance_score,
+            "evidence_score": turn.evidence_score,
+            "completeness_score": turn.completeness_score,
             "feedback": turn.feedback,
             "evaluated_at": turn.evaluated_at,
         }
@@ -550,6 +553,9 @@ def get_interview_report_turns_endpoint(
             "question_text": turn.question_text,
             "candidate_answer": turn.candidate_answer,
             "score": turn.score,
+            "relevance_score": turn.relevance_score,
+            "evidence_score": turn.evidence_score,
+            "completeness_score": turn.completeness_score,
             "feedback": turn.feedback,
             "evaluated_at": turn.evaluated_at,
         }
@@ -676,6 +682,9 @@ def evaluate_ai_interview_turn_endpoint(
         "interview_id": str(turn.interview_id),
         "message": "Answer evaluated successfully",
         "score": turn.score,
+        "relevance_score": turn.relevance_score,
+        "evidence_score": turn.evidence_score,
+        "completeness_score": turn.completeness_score,
         "feedback": turn.feedback,
         "evaluated_at": turn.evaluated_at,
     }

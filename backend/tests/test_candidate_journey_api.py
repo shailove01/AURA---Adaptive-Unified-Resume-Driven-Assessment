@@ -67,7 +67,11 @@ def test_candidate_can_complete_interview_and_dashboard_updates(client, monkeypa
     )
     monkeypatch.setattr(
         "app.interview.service.evaluate_interview_answer",
-        lambda **kwargs: {"score": 8, "feedback": "Clear example with useful detail."},
+        lambda **kwargs: {
+            "score": 8, "relevance_score": 8, "evidence_score": 7,
+            "completeness_score": 9,
+            "feedback": "Clear example with useful detail.",
+        },
     )
 
     stage = "SETUP"
@@ -148,7 +152,10 @@ def test_candidate_can_end_after_reviewing_an_evaluated_answer(
 
     monkeypatch.setattr(
         "app.interview.service.evaluate_interview_answer",
-        lambda **kwargs: {"score": 8, "feedback": "Clear answer."},
+        lambda **kwargs: {
+            "score": 8, "relevance_score": 8, "evidence_score": 8,
+            "completeness_score": 8, "feedback": "Clear answer.",
+        },
     )
 
     started = client.patch(
@@ -287,10 +294,16 @@ def test_resume_reports_answer_evaluation_state(client, monkeypatch):
     assert turns.json()[0]["score"] is None
     assert turns.json()[0]["feedback"] is None
     assert turns.json()[0]["evaluated_at"] is None
+    assert turns.json()[0]["relevance_score"] is None
+    assert turns.json()[0]["evidence_score"] is None
+    assert turns.json()[0]["completeness_score"] is None
 
     monkeypatch.setattr(
         "app.interview.service.evaluate_interview_answer",
-        lambda **kwargs: {"score": 7, "feedback": "Clear prioritization."},
+        lambda **kwargs: {
+            "score": 7, "relevance_score": 7, "evidence_score": 6,
+            "completeness_score": 8, "feedback": "Clear prioritization.",
+        },
     )
     evaluation = client.post(
         f"/api/v1/interviews/{interview_id}/turns/{turn_id}/evaluate-ai",
@@ -303,5 +316,8 @@ def test_resume_reports_answer_evaluation_state(client, monkeypatch):
     )
     assert evaluated_turns.status_code == 200
     assert evaluated_turns.json()[0]["score"] == 7
+    assert evaluated_turns.json()[0]["relevance_score"] == 7
+    assert evaluated_turns.json()[0]["evidence_score"] == 6
+    assert evaluated_turns.json()[0]["completeness_score"] == 8
     assert evaluated_turns.json()[0]["feedback"] == "Clear prioritization."
     assert evaluated_turns.json()[0]["evaluated_at"] is not None

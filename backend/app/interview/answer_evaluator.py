@@ -16,7 +16,7 @@ class GeminiEvaluationError(RuntimeError):
 
 
 MAX_SERVER_ERROR_ATTEMPTS = 2
-EVALUATION_MAX_OUTPUT_TOKENS = 180
+EVALUATION_MAX_OUTPUT_TOKENS = 240
 
 
 def evaluate_interview_answer(
@@ -46,11 +46,21 @@ Candidate answer:
 Return valid JSON only, with exactly these fields:
 {{
   "score": 0,
+  "relevance_score": 0,
+  "evidence_score": 0,
+  "completeness_score": 0,
   "feedback": "Brief constructive feedback"
 }}
 
 Rules:
-- score must be an integer from 0 to 10.
+- Each score must be an integer from 0 to 10. The overall score should reflect
+  the three dimensions and be close to their average.
+- relevance_score: how directly the response addresses the specific question.
+- evidence_score: how well it supports claims with examples, facts, or reasoning
+  appropriate to the interview stage and question.
+- completeness_score: whether it covers the important parts of the question.
+- Evaluate answer content only. Never score accent, grammar, fluency,
+  pronunciation, speaking pace, or demographic characteristics.
 - feedback must be concise, specific, and professional.
 - Do not use markdown.
 """.strip()
@@ -122,19 +132,30 @@ Rules:
         ) from exc
 
     score = result.get("score")
+    relevance_score = result.get("relevance_score")
+    evidence_score = result.get("evidence_score")
+    completeness_score = result.get("completeness_score")
     feedback = result.get("feedback")
 
-    if isinstance(score, bool) or not isinstance(score, int):
-        raise GeminiEvaluationError("Gemini returned an invalid score")
-
-    if not 0 <= score <= 10:
-        raise GeminiEvaluationError("Gemini returned a score outside 0 to 10")
+    for name, value in (
+        ("score", score),
+        ("relevance score", relevance_score),
+        ("evidence score", evidence_score),
+        ("completeness score", completeness_score),
+    ):
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise GeminiEvaluationError(f"Gemini returned an invalid {name}")
+        if not 0 <= value <= 10:
+            raise GeminiEvaluationError(f"Gemini returned a {name} outside 0 to 10")
 
     if not isinstance(feedback, str) or not feedback.strip():
         raise GeminiEvaluationError("Gemini returned invalid feedback")
 
     evaluation_result = {
         "score": score,
+        "relevance_score": relevance_score,
+        "evidence_score": evidence_score,
+        "completeness_score": completeness_score,
         "feedback": feedback.strip(),
     }
     logging.getLogger("uvicorn.error").info(

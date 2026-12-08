@@ -387,6 +387,9 @@ def evaluate_ai_interview_turn(
         candidate_answer=turn.candidate_answer )
 
     turn.score = evaluation["score"]
+    turn.relevance_score = evaluation["relevance_score"]
+    turn.evidence_score = evaluation["evidence_score"]
+    turn.completeness_score = evaluation["completeness_score"]
     turn.feedback = evaluation["feedback"]
     turn.evaluated_at = datetime.now(timezone.utc)
 

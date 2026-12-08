@@ -687,6 +687,33 @@ main {
   font-size: 0.85rem;
 }
 
+.candidate-rubric {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.candidate-rubric-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  color: var(--text);
+  font-size: 0.85rem;
+}
+
+.candidate-rubric-item strong {
+  color: var(--brand);
+  white-space: nowrap;
+}
+
+.candidate-rubric-item strong small {
+  font-size: 0.75rem;
+}
+
 .candidate-ai-feedback p,
 .candidate-ai-feedback > small {
   margin: 0;
@@ -696,6 +723,12 @@ main {
 
 .candidate-ai-feedback > small {
   font-size: 0.78rem;
+}
+
+@media (max-width: 640px) {
+  .candidate-rubric {
+    grid-template-columns: 1fr;
+  }
 }
 
 .answer-recap p,

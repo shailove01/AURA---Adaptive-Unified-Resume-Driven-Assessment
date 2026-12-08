@@ -226,6 +226,9 @@ type InterviewTurn = {
   question_text: string
   candidate_answer: string | null
   score?: number | null
+  relevance_score?: number | null
+  evidence_score?: number | null
+  completeness_score?: number | null
   feedback?: string | null
   evaluated_at?: string | null
 }
@@ -233,6 +236,9 @@ type InterviewTurn = {
 type CandidateEvaluation = {
   score: number
   feedback: string
+  relevance_score: number | null
+  evidence_score: number | null
+  completeness_score: number | null
 }
 
 function getNextStage(
@@ -1278,7 +1284,13 @@ function App() {
         setAnsweredText(latestTurn.candidate_answer ?? '')
         setCandidateEvaluation(
           typeof latestTurn.score === 'number' && latestTurn.feedback
-            ? { score: latestTurn.score, feedback: latestTurn.feedback }
+            ? {
+                score: latestTurn.score,
+                feedback: latestTurn.feedback,
+                relevance_score: latestTurn.relevance_score ?? null,
+                evidence_score: latestTurn.evidence_score ?? null,
+                completeness_score: latestTurn.completeness_score ?? null,
+              }
             : null,
         )
         setAnswerEvaluated(latestTurn.evaluated_at != null || latestTurn.score != null)
@@ -1653,6 +1665,9 @@ function App() {
         message?: string
         detail?: string
         score?: number
+        relevance_score?: number
+        evidence_score?: number
+        completeness_score?: number
         feedback?: string
       } =
         await evaluationResponse.json()
@@ -1680,13 +1695,22 @@ function App() {
           setMessageIsError(true)
           return false
         }
-        setCandidateEvaluation({ score: savedTurn.score, feedback: savedTurn.feedback })
+        setCandidateEvaluation({
+          score: savedTurn.score,
+          feedback: savedTurn.feedback,
+          relevance_score: savedTurn.relevance_score ?? null,
+          evidence_score: savedTurn.evidence_score ?? null,
+          completeness_score: savedTurn.completeness_score ?? null,
+        })
       } else if (!evaluationResult.message) {
         setMessage('The evaluation response was incomplete. Please try again.')
         setMessageIsError(true)
         return false
       } else if (
         typeof evaluationResult.score !== 'number'
+        || typeof evaluationResult.relevance_score !== 'number'
+        || typeof evaluationResult.evidence_score !== 'number'
+        || typeof evaluationResult.completeness_score !== 'number'
         || !evaluationResult.feedback?.trim()
       ) {
         setMessage('The evaluation response did not include feedback. Please try again.')
@@ -1696,6 +1720,9 @@ function App() {
         setCandidateEvaluation({
           score: evaluationResult.score,
           feedback: evaluationResult.feedback.trim(),
+          relevance_score: evaluationResult.relevance_score,
+          evidence_score: evaluationResult.evidence_score,
+          completeness_score: evaluationResult.completeness_score,
         })
       }
 

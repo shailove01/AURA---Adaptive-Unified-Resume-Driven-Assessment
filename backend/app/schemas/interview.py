@@ -75,6 +75,9 @@ class InterviewTurnResponse(BaseModel):
     candidate_answer : Optional[str]
     created_at : datetime
     score: int | None = None
+    relevance_score: int | None = None
+    evidence_score: int | None = None
+    completeness_score: int | None = None
     feedback: str | None = None
     evaluated_at: datetime | None = None
 
@@ -124,6 +127,9 @@ class InterviewAIEvaluationResponse(BaseModel):
     interview_id: str
     message: str
     score: int = Field(ge=0, le=10)
+    relevance_score: int = Field(ge=0, le=10)
+    evidence_score: int = Field(ge=0, le=10)
+    completeness_score: int = Field(ge=0, le=10)
     feedback: str = Field(min_length=1, max_length=5_000)
     evaluated_at: datetime
 
@@ -136,6 +142,9 @@ class InterviewReportTurnResponse(BaseModel):
     question_text: str
     candidate_answer: str | None
     score: int | None
+    relevance_score: int | None = None
+    evidence_score: int | None = None
+    completeness_score: int | None = None
     feedback: str | None
     evaluated_at: datetime | None
 
