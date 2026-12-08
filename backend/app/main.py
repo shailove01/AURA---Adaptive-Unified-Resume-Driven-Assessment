@@ -56,7 +56,7 @@ from app.core.rate_limit import limiter
 
 def _get_allowed_origins() -> list[str]:
     default_origins = (
-        "http://tauri.localhost"
+        "http://tauri.localhost,http://localhost:5173"
         if is_production
         else "http://localhost:3000,http://localhost:5173,http://tauri.localhost"
     )
