@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import './App.css'
 import {
   CandidateAlreadyAnsweredPage,
@@ -11,6 +11,7 @@ import {
   CandidateRolePage,
 } from './pages/CandidateSetupPages'
 import { CandidateDashboardPage } from './pages/CandidateDashboardPage'
+import { CandidateResumeInsightsPage } from './pages/CandidateResumeInsightsPage'
 import { StaffWorkspacePage } from './pages/StaffWorkspacePage'
 import { PlatformOwnerPage } from './pages/PlatformOwnerPage'
 import { CollegeActivationPage } from './pages/CollegeActivationPage'
@@ -22,6 +23,7 @@ import {
 import { AuthenticationPage, InterviewCompletePage } from './pages/AccessPages'
 import auraLogo from '../src-tauri/icons/128x128@2x.png'
 import { DesktopUpdateControl } from './components/DesktopUpdateControl'
+import { AuraAssistantWidget } from './components/AuraAssistantWidget'
 
 type Theme = 'light' | 'dark'
 
@@ -257,6 +259,14 @@ type CandidateEvaluation = {
   completeness_score: number | null
 }
 
+type CandidateAnswerSuggestion = {
+  turnId: string
+  stage: string
+  suggested_answer: string
+  key_improvements: string[]
+  evidence: Array<{ source: 'candidate_answer'; quote: string }>
+}
+
 function getNextStage(
   stage: InterviewStage,
   codingRequired: boolean,
@@ -370,6 +380,10 @@ function App() {
   const[answeredText, setAnsweredText] = useState('')
   const [fluencyEstimate, setFluencyEstimate] = useState<CandidateFluencyEstimate | null>(null)
   const [candidateEvaluation, setCandidateEvaluation] = useState<CandidateEvaluation | null>(null)
+  const [answerSuggestion, setAnswerSuggestion] = useState<CandidateAnswerSuggestion | null>(null)
+  const [isGeneratingAnswerSuggestion, setIsGeneratingAnswerSuggestion] = useState(false)
+  const [answerSuggestionError, setAnswerSuggestionError] = useState('')
+  const answerSuggestionRequest = useRef(0)
   const[savingAnswer, setSavingAnswer] = useState(false)
   const [answerEvaluated, setAnswerEvaluated] = useState(false)
   const [codingLanguage, setCodingLanguage] = useState<CodingLanguage>('python')
@@ -451,6 +465,7 @@ function App() {
 
     const candidateRoutes = new Set([
       '/candidate',
+      '/candidate/resume-insights',
       '/candidate/resume',
       '/candidate/role',
       '/candidate/interview',
@@ -1198,6 +1213,7 @@ function App() {
     setTurnId('')
     setAnsweredText('')
     setCandidateEvaluation(null)
+    clearAnswerSuggestion()
     setAnswerEvaluated(false)
     setSourceCode('')
     setCodingSubmissionId('')
@@ -1221,6 +1237,7 @@ function App() {
   }
 
   function clearPracticeState() {
+    clearAnswerSuggestion()
     setResumeFile(null)
     setResumeText('')
     setTargetRole('')
@@ -1241,6 +1258,66 @@ function App() {
     setCodingOutput('')
     setPendingCodeAnswer('')
     setInterviewCompleted(false)
+  }
+
+  function clearAnswerSuggestion() {
+    answerSuggestionRequest.current += 1
+    setAnswerSuggestion(null)
+    setIsGeneratingAnswerSuggestion(false)
+    setAnswerSuggestionError('')
+  }
+
+  async function loadAnswerSuggestion(
+    targetInterviewId: string,
+    targetTurnId: string,
+    targetStage: string,
+  ) {
+    if (!accessToken) return
+    const requestId = ++answerSuggestionRequest.current
+    setAnswerSuggestion(null)
+    setAnswerSuggestionError('')
+    setIsGeneratingAnswerSuggestion(true)
+    try {
+      const response = await fetch(
+        `${API_BASE_URL}/api/v1/interviews/${targetInterviewId}/turns/${targetTurnId}/suggest-answer`,
+        { method: 'POST', headers: { Authorization: `Bearer ${accessToken}` } },
+      )
+      let result: {
+        suggested_answer?: string
+        key_improvements?: string[]
+        evidence?: Array<{ source: 'candidate_answer'; quote: string }>
+        detail?: string
+      } = {}
+      try {
+        result = await response.json()
+      } catch {
+        // Use a clear fallback when the server response is not JSON.
+      }
+      if (!response.ok || !result.suggested_answer || !result.evidence?.length) {
+        throw new Error(result.detail ?? 'Aura could not prepare an answer suggestion. You can try again later.')
+      }
+      if (requestId === answerSuggestionRequest.current) {
+        setAnswerSuggestion({
+          turnId: targetTurnId,
+          stage: targetStage,
+          suggested_answer: result.suggested_answer,
+          key_improvements: result.key_improvements ?? [],
+          evidence: result.evidence,
+        })
+      }
+    } catch (requestError) {
+      if (requestId === answerSuggestionRequest.current) {
+        setAnswerSuggestionError(
+          requestError instanceof Error
+            ? requestError.message
+            : 'Aura could not prepare an answer suggestion. You can try again later.',
+        )
+      }
+    } finally {
+      if (requestId === answerSuggestionRequest.current) {
+        setIsGeneratingAnswerSuggestion(false)
+      }
+    }
   }
 
   async function handleResumeInterview(interview: CandidateInterview) {
@@ -1289,6 +1366,7 @@ function App() {
       const latestTurn = turnsResult.at(-1)
       clearPracticeState()
       setInterviewId(interview.id)
+      setTargetRole(interview.role)
       setInterviewCreatedAt(interview.created_at)
       setCodingRequired(interview.coding_required)
       setCurrentStage(restoredStage)
@@ -1324,6 +1402,12 @@ function App() {
           : 'Your practice is ready to continue.',
       )
       setMessageIsError(false)
+      if (
+        latestTurn
+        && (latestTurn.evaluated_at != null || latestTurn.score != null)
+      ) {
+        void loadAnswerSuggestion(interview.id, latestTurn.id, latestTurn.stage)
+      }
     } catch {
       setMessage('Cannot reach the AURA server. Please try again.')
       setMessageIsError(true)
@@ -1469,6 +1553,7 @@ function App() {
       setTurnId('')
       setAnsweredText('')
       setCandidateEvaluation(null)
+      clearAnswerSuggestion()
       setFluencyEstimate(null)
       setAnswerEvaluated(false)
       setSourceCode('')
@@ -1608,6 +1693,7 @@ function App() {
       setCurrentStage(generatedStage)
       setAnsweredText('')
       setCandidateEvaluation(null)
+      clearAnswerSuggestion()
       setFluencyEstimate(null)
       setAnswerEvaluated(false)
       setQuestionStage(generatedStage)
@@ -1747,6 +1833,7 @@ function App() {
       setMessage('Answer saved and evaluated. Continue to the next stage.')
       setMessageIsError(false)
       navigateTo('/candidate/interview/feedback')
+      void loadAnswerSuggestion(interviewId, turnId, questionStage)
       return true
     } catch {
       setMessage('Could not reach the AURA server. Please try again.')
@@ -2241,7 +2328,9 @@ function App() {
           </nav>
         )}
         {currentUser && !currentUser.is_admin && !currentUser.is_faculty
-          && route.startsWith('/candidate/') && route !== '/candidate/complete' && (
+          && route.startsWith('/candidate/')
+          && route !== '/candidate/complete'
+          && route !== '/candidate/resume-insights' && (
           <nav className="workflow-progress" aria-label="Interview setup progress">
             {[
               { path: '/candidate/resume', label: 'Resume' },
@@ -2277,7 +2366,8 @@ function App() {
             <h1 id="welcome-heading">
               {route === '/login' ? 'Turn your experience into confidence.'
                 : route === '/register' ? 'Create your candidate account.'
-                  : route === '/candidate' ? `Welcome back, ${currentUser?.full_name ?? ''}.`
+                : route === '/candidate' ? `Welcome back, ${currentUser?.full_name ?? ''}.`
+                  : route === '/candidate/resume-insights' ? 'Get a clearer view of your experience.'
                     : route === '/candidate/resume' ? 'Start with your resume.'
                       : route === '/candidate/role' ? 'Choose your interview role.'
                         : route === '/candidate/interview' ? 'Your interview is ready.'
@@ -2289,6 +2379,8 @@ function App() {
                 ? 'Create a candidate account to save your resume and interview practice.'
                 : route === '/candidate'
                 ? 'Pick up a saved practice or start a fresh session.'
+                : route === '/candidate/resume-insights'
+                  ? 'Explore roles, strengths, and ways to improve your resume.'
                 : route === '/candidate/resume'
                   ? 'Upload your resume to tailor questions to your experience.'
                   : route === '/candidate/role'
@@ -2310,6 +2402,7 @@ function App() {
               activeActionId={candidateInterviewActionId}
               onLogout={handleLogout}
               onNewPractice={() => navigateTo('/candidate/resume')}
+              onResumeInsights={() => navigateTo('/candidate/resume-insights')}
               onRetry={() => void loadCandidateWorkspace(accessToken)}
               onRequestCancel={(interviewId) => {
                 const interview = candidateInterviews.find(
@@ -2327,6 +2420,13 @@ function App() {
               }}
             />
           )}
+          {currentUser && !currentUser.is_admin && !currentUser.is_faculty
+            && route === '/candidate/resume-insights' && (
+              <CandidateResumeInsightsPage
+                apiBaseUrl={API_BASE_URL}
+                accessToken={accessToken}
+              />
+            )}
 
           {!currentUser && (route === '/login' || route === '/register') && (
             <AuthenticationPage
@@ -2442,6 +2542,18 @@ function App() {
           )}
         </section>
       </main>
+      {currentUser
+        && !currentUser.is_admin
+        && !currentUser.is_faculty
+        && route === '/candidate/interview/feedback'
+        && answerEvaluated && (
+          <AuraAssistantWidget
+            suggestion={answerSuggestion}
+            isGeneratingSuggestion={isGeneratingAnswerSuggestion}
+            suggestionError={answerSuggestionError}
+            onRetrySuggestion={() => void loadAnswerSuggestion(interviewId, turnId, questionStage)}
+          />
+        )}
       <AuraIntro />
     </>
   )

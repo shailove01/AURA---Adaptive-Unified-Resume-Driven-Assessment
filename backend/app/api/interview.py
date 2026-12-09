@@ -3,6 +3,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session
 from sqlalchemy import or_
+from starlette.concurrency import run_in_threadpool
 
 from app.auth.dependencies import (
     get_accessible_interview,
@@ -14,6 +15,11 @@ from app.auth.dependencies import (
 from app.core.database import get_db
 from app.core.rate_limit import limiter
 from app.interview.answer_evaluator import GeminiEvaluationError
+from app.interview.answer_suggester import (
+    AnswerSuggestionError,
+    AnswerSuggestionUnavailable,
+    suggest_stronger_answer,
+)
 from app.interview.enums import InterviewStatus
 from app.interview.question_generator import GeminiGenerationError
 from app.interview.service import (
@@ -39,6 +45,7 @@ from app.interview.service import (
 
 from app.interview.state_machine import InvalidStageTransition
 from app.models.interview import Interview
+from app.models.interview_turn import InterviewTurn
 from app.models.user import User
 from app.models.college_section import CollegeSection
 from app.schemas.coding_submission import CodingSubmissionCreate,CodingSubmissionResponse
@@ -61,6 +68,7 @@ from app.schemas.interview import (
     CandidateDashboardResponse
     )
 from app.schemas.admin import ReportInterviewListItem
+from app.schemas.answer_suggestion import InterviewAnswerSuggestion
 
 from app.schemas.resume import ResumeContextRequest
 from app.interview.judge0_client import (Judge0ConfigurationError,
@@ -688,6 +696,59 @@ def evaluate_ai_interview_turn_endpoint(
         "feedback": turn.feedback,
         "evaluated_at": turn.evaluated_at,
     }
+
+
+@router.post(
+    "/interviews/{interview_id}/turns/{turn_id}/suggest-answer",
+    response_model=InterviewAnswerSuggestion,
+)
+@limiter.limit("10/hour")
+async def suggest_interview_answer_endpoint(
+    interview_id: UUID,
+    turn_id: UUID,
+    request: Request,
+    db: Session = Depends(get_db),
+    owned_interview: Interview = Depends(get_owned_interview),
+):
+    turn = (
+        db.query(InterviewTurn)
+        .filter(
+            InterviewTurn.id == turn_id,
+            InterviewTurn.interview_id == interview_id,
+        )
+        .first()
+    )
+    if turn is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Interview turn not found",
+        )
+    if turn.candidate_answer is None or turn.score is None or not turn.feedback:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Submit and review the answer before requesting a suggestion",
+        )
+
+    try:
+        return await run_in_threadpool(
+            suggest_stronger_answer,
+            role=owned_interview.role,
+            stage=turn.stage,
+            difficulty=owned_interview.difficulty,
+            question=turn.question_text,
+            candidate_answer=turn.candidate_answer,
+            evaluation_feedback=turn.feedback,
+        )
+    except AnswerSuggestionUnavailable as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(exc),
+        ) from exc
+    except AnswerSuggestionError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=str(exc),
+        ) from exc
 
 
 @router.post("/interviews/{interview_id}/turns/{turn_id}/submissions",

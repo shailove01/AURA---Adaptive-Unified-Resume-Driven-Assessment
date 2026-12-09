@@ -44,6 +44,7 @@ type CandidateDashboardPageProps = {
   activeActionId: string
   onLogout: () => void
   onNewPractice: () => void
+  onResumeInsights: () => void
   onRetry: () => void
   onRequestCancel: (interviewId: string) => void
   onResume: (interviewId: string) => void
@@ -58,6 +59,7 @@ export function CandidateDashboardPage({
   activeActionId,
   onLogout,
   onNewPractice,
+  onResumeInsights,
   onRetry,
   onRequestCancel,
   onResume,
@@ -96,16 +98,28 @@ export function CandidateDashboardPage({
             fresh practice tailored to your experience.
           </p>
         </div>
-        <button
-          type="button"
-          className="primary-button dashboard-new-practice"
-          onClick={onNewPractice}
-        >
-          <span>Start a new practice</span>
-          <svg viewBox="0 0 20 20" aria-hidden="true">
-            <path d="M4 10h11m-4-4 4 4-4 4" />
-          </svg>
-        </button>
+        <div className="dashboard-hero-actions">
+          <button
+            type="button"
+            className="primary-button dashboard-new-practice"
+            onClick={onNewPractice}
+          >
+            <span>Start a new practice</span>
+            <svg viewBox="0 0 20 20" aria-hidden="true">
+              <path d="M4 10h11m-4-4 4 4-4 4" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            className="secondary-button dashboard-resume-insights"
+            onClick={onResumeInsights}
+          >
+            Review my resume
+            <svg viewBox="0 0 20 20" aria-hidden="true">
+              <path d="M4 10h11m-4-4 4 4-4 4" />
+            </svg>
+          </button>
+        </div>
       </div>
 
       {isLoading ? (
