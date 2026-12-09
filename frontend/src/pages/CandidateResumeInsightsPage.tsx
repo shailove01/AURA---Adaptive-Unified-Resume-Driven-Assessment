@@ -1,4 +1,5 @@
 import { useRef, useState, type ChangeEvent, type FormEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { AuraMark } from '../components/AuraAssistantWidget'
 
 type EvidenceReference = {
@@ -121,14 +122,7 @@ export function CandidateResumeInsightsPage({
   const [error, setError] = useState('')
   const [isAnalyzing, setIsAnalyzing] = useState(false)
   const [isAsking, setIsAsking] = useState(false)
-
-  const openResumeCompanion = () => {
-    const target = analysis
-      ? document.getElementById('resume-insights-question')
-      : resumeInput.current
-    target?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-    target?.focus({ preventScroll: true })
-  }
+  const [isCompanionOpen, setIsCompanionOpen] = useState(false)
 
   const handleResumeChange = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.currentTarget.files?.[0] ?? null
@@ -359,49 +353,44 @@ export function CandidateResumeInsightsPage({
             <p className="resume-insights-guidance">{analysis.guidance_note}</p>
           </div>
 
-          <section className="resume-insights-chat" aria-labelledby="resume-insights-chat-heading">
-            <div>
-              <p className="eyebrow">ASK ABOUT YOUR RESUME</p>
-              <h3 id="resume-insights-chat-heading">What would you like to know?</h3>
-              <p>Try “Which roles fit my experience?” or “What should I improve for this job?” Answers use only the resume and job description you provided.</p>
-            </div>
-            {messages.length > 0 && (
-              <div className="resume-insights-chat-history" aria-live="polite">
+        </>
+      )}
+      {createPortal(
+        <div className={`aura-assistant${isCompanionOpen ? ' is-open' : ''}`}>
+          {isCompanionOpen && (
+            <section className="aura-assistant-panel resume-companion-panel" aria-labelledby="resume-companion-title" role="dialog">
+              <header className="aura-assistant-header">
+                <div className="aura-assistant-header-avatar" aria-hidden="true"><AuraMark /></div>
+                <div><h2 id="resume-companion-title">Aura</h2><p>Resume companion</p></div>
+                <button type="button" className="aura-assistant-close" onClick={() => setIsCompanionOpen(false)} aria-label="Close resume companion">×</button>
+              </header>
+              <div className="aura-assistant-body" aria-live="polite">
+                <p className="resume-companion-hint">Ask about roles, strengths, or a job description. Aura will stick to details it can support from your resume.</p>
+                {!resumeText && <p className="resume-insights-chat-pending">Analyze a resume first so Aura can answer from its contents.</p>}
                 {messages.map((message, index) => (
                   <article className={`resume-insights-chat-message is-${message.role}`} key={`${message.role}-${index}`}>
-                    <strong>{message.role === 'user' ? 'You' : 'AURA'}</strong>
-                    <p>{message.content}</p>
+                    <strong>{message.role === 'user' ? 'You' : 'AURA'}</strong><p>{message.content}</p>
                     {message.evidence && <EvidenceList items={message.evidence} />}
                   </article>
                 ))}
                 {isAsking && <p role="status" className="resume-insights-chat-pending">Checking the resume evidence…</p>}
+                {error && <p className="resume-insights-error" role="alert">{error}</p>}
               </div>
-            )}
-            {error && <p className="resume-insights-error" role="alert">{error}</p>}
-            <form className="resume-insights-chat-form" onSubmit={(event) => void handleAsk(event)}>
-              <label className="sr-only" htmlFor="resume-insights-question">Ask a question about your resume</label>
-              <input
-                id="resume-insights-question"
-                value={question}
-                onChange={(event) => setQuestion(event.currentTarget.value)}
-                maxLength={1_000}
-                placeholder="Ask about roles, strengths, or gaps…"
-              />
-              <button type="submit" className="primary-button" disabled={isAsking || !question.trim()}>
-                {isAsking ? 'Thinking…' : 'Ask'}
-              </button>
-            </form>
-          </section>
-        </>
+              <form className="resume-insights-chat-form resume-companion-form" onSubmit={(event) => void handleAsk(event)}>
+                <label className="sr-only" htmlFor="resume-insights-question">Ask a question about your resume</label>
+                <input id="resume-insights-question" value={question} onChange={(event) => setQuestion(event.currentTarget.value)} maxLength={1_000} placeholder="Ask Aura about your resume…" disabled={!resumeText || isAsking} />
+                <button type="submit" className="primary-button" disabled={!resumeText || isAsking || !question.trim()}>{isAsking ? 'Thinking…' : 'Ask'}</button>
+              </form>
+            </section>
+          )}
+          <button type="button" className="aura-assistant-launcher" aria-expanded={isCompanionOpen} aria-label="Open resume companion" onClick={() => setIsCompanionOpen((open) => !open)}>
+            <span className="aura-assistant-launcher-orbit aura-assistant-launcher-orbit--one" aria-hidden="true" />
+            <span className="aura-assistant-launcher-orbit aura-assistant-launcher-orbit--two" aria-hidden="true" />
+            <AuraMark /><span className="aura-assistant-launcher-label">Resume companion</span>
+          </button>
+        </div>,
+        document.body,
       )}
-      <div className="aura-assistant resume-companion-launcher">
-        <button type="button" className="aura-assistant-launcher" onClick={openResumeCompanion} aria-label="Open the resume companion">
-          <span className="aura-assistant-launcher-orbit aura-assistant-launcher-orbit--one" aria-hidden="true" />
-          <span className="aura-assistant-launcher-orbit aura-assistant-launcher-orbit--two" aria-hidden="true" />
-          <AuraMark />
-          <span className="aura-assistant-launcher-label">Resume companion</span>
-        </button>
-      </div>
     </div>
   )
 }

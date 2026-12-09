@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 
 type EvidenceReference = {
   source: 'candidate_answer'
@@ -59,7 +60,7 @@ export function AuraAssistantWidget({
     ? 'A clearer solution approach'
     : 'A stronger way to answer'
 
-  return (
+  return createPortal((
     <div className={`aura-assistant${isOpen ? ' is-open' : ''}`}>
       {isOpen && (
         <section id="aura-assistant-panel" className="aura-assistant-panel" aria-labelledby="aura-assistant-title" role="dialog">
@@ -117,7 +118,7 @@ export function AuraAssistantWidget({
         <span className="aura-assistant-launcher-label">Aura’s suggestion</span>
       </button>
     </div>
-  )
+  ), document.body)
 }
 
 export function AuraMark() {
