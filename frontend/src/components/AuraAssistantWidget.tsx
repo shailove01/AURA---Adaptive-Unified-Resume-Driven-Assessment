@@ -40,12 +40,8 @@ export function AuraAssistantWidget({
   suggestionError,
   onRetrySuggestion,
 }: AuraAssistantWidgetProps) {
-  const [isOpen, setIsOpen] = useState(false)
+  const [isOpen, setIsOpen] = useState(true)
   const launcher = useRef<HTMLButtonElement>(null)
-
-  useEffect(() => {
-    if (suggestion || isGeneratingSuggestion || suggestionError) setIsOpen(true)
-  }, [suggestion, isGeneratingSuggestion, suggestionError])
 
   useEffect(() => {
     if (!isOpen) return
