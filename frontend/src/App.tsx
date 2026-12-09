@@ -24,8 +24,10 @@ import { AuthenticationPage, InterviewCompletePage } from './pages/AccessPages'
 import auraLogo from '../src-tauri/icons/128x128@2x.png'
 import { DesktopUpdateControl } from './components/DesktopUpdateControl'
 import { AuraAssistantWidget } from './components/AuraAssistantWidget'
+import { AuraMark } from './components/AuraAssistantWidget'
 
 type Theme = 'light' | 'dark'
+let auraIntroShownThisSession = false
 
 function AuraBrand({ theme, onToggleTheme }: { theme: Theme; onToggleTheme: () => void }) {
   const nextThemeLabel = theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme'
@@ -67,9 +69,34 @@ function AppHeader({
 
 function AuraIntro() {
   const [isLeaving, setIsLeaving] = useState(false)
-  const [isVisible, setIsVisible] = useState(
-    true,
-  )
+  const [isVisible, setIsVisible] = useState(false)
+
+  useEffect(() => {
+    if (auraIntroShownThisSession) return
+
+    let shouldShow = true
+    try {
+      shouldShow = window.sessionStorage.getItem('aura-intro-played') !== 'true'
+    } catch {
+      // The in-memory guard still prevents replay when browser storage is unavailable.
+    }
+
+    if (!shouldShow) {
+      auraIntroShownThisSession = true
+      return
+    }
+
+    const frame = window.requestAnimationFrame(() => {
+      auraIntroShownThisSession = true
+      try {
+        window.sessionStorage.setItem('aura-intro-played', 'true')
+      } catch {
+        // Keep the in-memory guard when browser storage is unavailable.
+      }
+      setIsVisible(true)
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [])
 
   useEffect(() => {
     if (!isVisible) return
@@ -107,7 +134,7 @@ function AuraIntro() {
       <div className="aura-intro-orbit aura-intro-orbit--outer" aria-hidden="true" />
       <div className="aura-intro-orbit aura-intro-orbit--inner" aria-hidden="true" />
       <div className="aura-intro-content">
-        <img className="aura-intro-logo" src={auraLogo} alt="" />
+        <div className="aura-intro-logo"><AuraMark /></div>
         <p className="aura-intro-kicker">A MORE HUMAN WAY TO PREPARE</p>
         <h1>AURA</h1>
         <p className="aura-intro-tagline">Practice with purpose. Show up with confidence.</p>
@@ -2265,11 +2292,11 @@ function App() {
   if (!currentUser && route === '/start') {
     return (
       <>
-        <AppHeader theme={theme} onToggleTheme={toggleTheme} />
         {toast}
         <main className="main-auth first-run-main">
           <FirstRunPage
             apiBaseUrl={API_BASE_URL}
+            onToggleTheme={toggleTheme}
             onChooseCandidate={() => navigateTo('/login')}
             onSignIn={() => navigateTo('/login')}
             onActivationComplete={(collegeName, activatedEmail) => {
@@ -2287,7 +2314,7 @@ function App() {
   }
   return (
     <>
-      <AppHeader
+      {route !== '/login' && <AppHeader
         theme={theme}
         onToggleTheme={toggleTheme}
         rightAction={
@@ -2304,11 +2331,11 @@ function App() {
               </button>
             ) : undefined
         }
-      />
+      />}
       {toast}
       {cancelConfirmationToast}
 
-      <main className={route === '/login' || route === '/register' ? 'main-auth' : undefined}>
+      <main className={route === '/login' ? 'main-auth main-auth-login' : route === '/register' ? 'main-auth' : undefined}>
         {currentUser && !currentUser.is_admin && !currentUser.is_faculty && route.startsWith('/candidate/') && route !== '/candidate/complete' && !route.startsWith('/candidate/interview') && (
           <nav className="candidate-page-nav" aria-label="Candidate navigation">
             <button
@@ -2358,13 +2385,22 @@ function App() {
           className={`welcome-panel${route.startsWith('/candidate/interview') ? ' interview-panel' : ''}${route === '/login' || route === '/register' ? ' auth-page' : ''}${route === '/candidate/resume' || route === '/candidate/role' ? ' candidate-setup-panel' : ''}`}
           aria-labelledby={route === '/candidate' ? 'candidate-dashboard-heading' : 'welcome-heading'}
         >
+          {route === '/login' && (
+            <div className="auth-brand-row">
+              <button type="button" className="auth-brand-button" onClick={toggleTheme} aria-label="Toggle color theme">
+                <AuraMark />
+                <span>AURA</span>
+              </button>
+              <DesktopUpdateControl />
+            </div>
+          )}
           {route !== '/candidate' && (
           <div className="welcome-copy">
             {(route === '/login' || route === '/register') && (
               <p className="eyebrow auth-eyebrow">INTERVIEW PRACTICE, BUILT AROUND YOU</p>
             )}
             <h1 id="welcome-heading">
-              {route === '/login' ? 'Turn your experience into confidence.'
+              {route === '/login' ? <>Turn your <span className="auth-glow-word">experience</span> into <span className="auth-glow-word">confidence.</span></>
                 : route === '/register' ? 'Create your candidate account.'
                 : route === '/candidate' ? `Welcome back, ${currentUser?.full_name ?? ''}.`
                   : route === '/candidate/resume-insights' ? 'Get a clearer view of your experience.'
@@ -2374,7 +2410,7 @@ function App() {
                           : route === '/candidate/interview/feedback' ? 'Take a moment to review.'
                             : 'Focus on the question in front of you.'}
             </h1>
-            <p className="intro-copy">
+            {route !== '/login' && <p className="intro-copy">
               {route === '/register'
                 ? 'Create a candidate account to save your resume and interview practice.'
                 : route === '/candidate'
@@ -2388,7 +2424,7 @@ function App() {
                     : route.startsWith('/candidate/interview')
                       ? 'Your practice is underway. Take your time with each question.'
                       : 'Sign in to continue to your AURA workspace.'}
-            </p>
+            </p>}
           </div>
           )}
 

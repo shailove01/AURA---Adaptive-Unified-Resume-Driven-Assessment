@@ -378,7 +378,7 @@ export function CandidateResumeInsightsPage({
               </div>
               <form className="resume-insights-chat-form resume-companion-form" onSubmit={(event) => void handleAsk(event)}>
                 <label className="sr-only" htmlFor="resume-insights-question">Ask a question about your resume</label>
-                <input id="resume-insights-question" value={question} onChange={(event) => setQuestion(event.currentTarget.value)} maxLength={1_000} placeholder="Ask Aura about your resume…" disabled={!resumeText || isAsking} />
+                <input id="resume-insights-question" autoComplete="off" value={question} onChange={(event) => setQuestion(event.currentTarget.value)} maxLength={1_000} placeholder="Ask Aura about your resume…" disabled={!resumeText || isAsking} />
                 <button type="submit" className="primary-button" disabled={!resumeText || isAsking || !question.trim()}>{isAsking ? 'Thinking…' : 'Ask'}</button>
               </form>
             </section>

@@ -297,7 +297,14 @@ export function AuthenticationPage({
   }
 
   return (
-    <form className="resume-field" onSubmit={handleFormSubmit}>
+    <form className={`resume-field auth-form${isRegistering ? ' is-registering' : ' is-login'}`} onSubmit={handleFormSubmit}>
+      {!isRegistering && (
+        <div className="auth-form-heading">
+          <span>Candidate workspace</span>
+          <h2>Welcome back</h2>
+          <p>Sign in to pick up your interview practice.</p>
+        </div>
+      )}
       {isRegistering && (
         <>
           <label htmlFor="full-name">Full name</label>
@@ -398,27 +405,27 @@ export function AuthenticationPage({
           ? isRegistering ? 'Creating account…' : 'Signing in…'
           : isRegistering ? 'Create account' : 'Log in'}
       </button>
-      {!isRegistering && (
-        <button type="button" className="text-button" onClick={() => { setCandidateRecoveryEmail(email); setShowCandidateRecovery(true); setCandidateCodeSent(false); setCandidateRecoveryComplete(false); setCandidateRecoveryFeedback(''); setCandidateRecoveryError(false) }} disabled={isSubmitting}>
-          Forgot candidate password?
+      {!isRegistering ? (
+        <>
+          <div className="auth-recovery-links" aria-label="Password recovery options">
+            <button type="button" className="text-button" onClick={() => { setCandidateRecoveryEmail(email); setShowCandidateRecovery(true); setCandidateCodeSent(false); setCandidateRecoveryComplete(false); setCandidateRecoveryFeedback(''); setCandidateRecoveryError(false) }} disabled={isSubmitting}>
+              <strong>Candidate account</strong><span>Forgot password?</span>
+            </button>
+            <button type="button" className="text-button" onClick={() => { setShowOwnerRecovery(true); setRecoveryFeedback(''); setRecoveryHasError(false); setRecoveryComplete(false) }} disabled={isSubmitting}>
+              <strong>Platform owner</strong><span>Forgot password?</span>
+            </button>
+          </div>
+          <div className="auth-account-footer">
+            <p>New to AURA?</p>
+            <button type="button" className="secondary-button auth-create-account" onClick={onSwitchMode} disabled={isSubmitting}>Create a candidate account</button>
+            <button type="button" className="text-button auth-back-button" onClick={onBackToStart} disabled={isSubmitting}>Choose a different account type</button>
+          </div>
+        </>
+      ) : (
+        <button type="button" className="text-button" onClick={onSwitchMode} disabled={isSubmitting}>
+          Already have an account? Log in
         </button>
       )}
-      {!isRegistering && (
-        <button type="button" className="text-button" onClick={() => { setShowOwnerRecovery(true); setRecoveryFeedback(''); setRecoveryHasError(false); setRecoveryComplete(false) }} disabled={isSubmitting}>
-          Forgot platform owner password?
-        </button>
-      )}
-      <button
-        type="button"
-        className="text-button"
-        onClick={onSwitchMode}
-        disabled={isSubmitting}
-      >
-        {isRegistering ? 'Already have an account? Log in' : 'Create a candidate account'}
-      </button>
-      <button type="button" className="text-button auth-back-button" onClick={onBackToStart} disabled={isSubmitting}>
-        Choose a different account type
-      </button>
     </form>
   )
 }

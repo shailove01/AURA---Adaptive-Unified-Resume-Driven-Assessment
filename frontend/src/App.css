@@ -2791,15 +2791,21 @@ body {
 }
 
 .aura-intro-logo {
-  display: block;
+  display: grid;
+  place-items: center;
   width: clamp(76px, 9vw, 112px);
   height: clamp(76px, 9vw, 112px);
   margin-bottom: 30px;
   border: 1px solid rgb(223 255 235 / 22%);
   border-radius: 30px;
-  object-fit: cover;
   box-shadow: 0 20px 70px rgb(75 212 132 / 19%);
   animation: aura-mark-arrive 900ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.aura-intro-logo .aura-assistant-mark {
+  width: 82%;
+  height: 82%;
+  animation: aura-head-float 3.8s 900ms ease-in-out infinite;
 }
 
 .aura-intro-kicker {
@@ -2901,6 +2907,15 @@ body {
   padding: 0;
 }
 
+.main-auth-login {
+  width: 100%;
+  flex: 1 0 100dvh;
+  height: 100dvh;
+  min-height: 100dvh;
+  max-height: 100dvh;
+  overflow: hidden;
+}
+
 .auth-page {
   position: relative;
   display: grid;
@@ -2918,6 +2933,55 @@ body {
     linear-gradient(125deg, #07170f 5%, #0d2a1c 58%, #10271c 100%);
   color: #f6faf6;
   animation: aura-page-enter 650ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
+}
+
+.main-auth-login .auth-page {
+  width: 100%;
+  height: 100%;
+  min-height: 100%;
+  max-height: 100%;
+  padding: 112px clamp(32px, 8vw, 144px) 42px;
+  align-content: center;
+}
+
+.auth-brand-row {
+  position: absolute;
+  z-index: 3;
+  top: 24px;
+  right: clamp(24px, 5vw, 84px);
+  left: clamp(24px, 6.3vw, 120px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 56px;
+}
+
+.auth-brand-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: #f4fbf5;
+  font: inherit;
+  font-size: 1.3rem;
+  font-weight: 850;
+  letter-spacing: .14em;
+  cursor: pointer;
+}
+
+.auth-brand-button .aura-assistant-mark { width: 42px; height: 42px; }
+.auth-brand-button .aura-assistant-mark { animation: aura-head-float 3.8s ease-in-out infinite; }
+.auth-brand-button span { animation: auth-brand-glow 4.2s ease-in-out infinite; }
+.auth-brand-button:hover .aura-assistant-mark { transform: translateY(-3px) scale(1.08); }
+.auth-brand-button:hover span { color: #a8f0b8; }
+.auth-brand-button:focus-visible { outline: 2px solid #91e2a8; outline-offset: 5px; border-radius: 8px; }
+
+@keyframes auth-brand-glow {
+  0%, 100% { text-shadow: 0 0 0 rgb(145 226 168 / 0%); }
+  50% { text-shadow: 0 0 16px rgb(145 226 168 / 32%); }
 }
 
 .auth-page::after {
@@ -2947,6 +3011,16 @@ body {
   letter-spacing: -0.065em;
 }
 
+.auth-glow-word {
+  text-shadow: 0 0 8px rgb(145 226 168 / 13%);
+  animation: auth-word-glow 4.6s ease-in-out infinite;
+}
+
+@keyframes auth-word-glow {
+  0%, 100% { text-shadow: 0 0 7px rgb(145 226 168 / 12%); }
+  50% { text-shadow: 0 0 14px rgb(145 226 168 / 25%), 0 0 28px rgb(80 212 125 / 14%); }
+}
+
 .auth-page .intro-copy {
   max-width: 46ch;
   color: #bdcfc1;
@@ -2971,6 +3045,145 @@ body {
   -webkit-backdrop-filter: blur(16px);
   backdrop-filter: blur(16px);
   animation: aura-copy-enter 700ms 180ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
+}
+
+.auth-page > .auth-form.is-login {
+  max-width: 460px;
+  padding: clamp(28px, 3.4vw, 44px);
+  border-color: rgb(183 241 197 / 22%);
+  border-radius: 28px;
+  background:
+    radial-gradient(ellipse at 100% 0%, rgb(130 227 160 / 12%), transparent 44%),
+    linear-gradient(145deg, rgb(27 58 41 / 94%), rgb(15 39 27 / 96%));
+  box-shadow: 0 30px 90px rgb(0 0 0 / 32%), inset 0 1px 0 rgb(255 255 255 / 8%);
+}
+
+.auth-form-heading {
+  margin: 0 0 26px;
+  padding-bottom: 22px;
+  border-bottom: 1px solid rgb(220 255 227 / 12%);
+}
+
+.auth-form-heading span {
+  color: #a5e9b4;
+  font-size: .8rem;
+  font-weight: 750;
+  letter-spacing: .04em;
+}
+
+.auth-form-heading h2 {
+  margin: 9px 0 5px;
+  color: #f5fbf6;
+  font-size: clamp(1.8rem, 3vw, 2.25rem);
+  letter-spacing: -.045em;
+}
+
+.auth-form-heading p {
+  margin: 0;
+  color: #bfd2c4;
+  line-height: 1.5;
+}
+
+.auth-page .auth-form.is-login > input {
+  min-height: 58px;
+  border: 1px solid rgb(231 255 237 / 14%);
+  border-radius: 14px;
+  background: rgb(6 25 16 / 52%);
+  color: #f4fbf5;
+  transition: border-color 160ms ease, box-shadow 160ms ease, background 160ms ease;
+}
+
+.auth-page .auth-form.is-login > input:focus-visible {
+  border-color: #8fe3a6;
+  background: rgb(6 25 16 / 76%);
+  box-shadow: 0 0 0 4px rgb(111 220 145 / 17%);
+  outline: none;
+}
+
+.auth-recovery-links {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.auth-page .auth-form.is-login .auth-recovery-links .text-button {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  min-height: 64px;
+  margin: 0;
+  padding: 11px 13px;
+  border: 1px solid rgb(223 255 230 / 11%);
+  border-radius: 13px;
+  background: rgb(2 20 12 / 18%);
+  color: #bce5c5;
+  text-align: left;
+  text-decoration: none;
+  transition: background 160ms ease, border-color 160ms ease;
+}
+
+.auth-page .auth-form.is-login .auth-recovery-links .text-button:hover:not(:disabled) {
+  border-color: rgb(143 227 166 / 44%);
+  background: rgb(143 227 166 / 8%);
+}
+
+.auth-recovery-links strong { color: #f1faf2; font-size: .88rem; }
+.auth-recovery-links span { font-size: .82rem; }
+
+.auth-account-footer {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  padding-top: 18px;
+  border-top: 1px solid rgb(220 255 227 / 12%);
+}
+
+.auth-account-footer > p {
+  margin: 0;
+  color: #a9beaf;
+  font-size: .9rem;
+}
+
+.auth-page .auth-form.is-login .auth-create-account {
+  width: 100%;
+  min-height: 48px;
+  border-color: rgb(175 229 188 / 28%);
+  border-radius: 12px;
+  color: #eaf7ec;
+}
+
+.auth-page .auth-form.is-login .auth-back-button {
+  min-height: 38px;
+  margin: 0;
+  color: #a9beaf;
+  font-size: .86rem;
+}
+
+.auth-page .auth-form.is-login .primary-button {
+  min-height: 58px;
+  margin-top: 14px;
+  border-radius: 14px;
+  box-shadow: 0 9px 25px rgb(35 137 74 / 20%);
+}
+
+:root[data-theme='light'] .auth-form-heading h2 { color: #17231b; }
+:root[data-theme='light'] .auth-form-heading p { color: #56635a; }
+:root[data-theme='light'] .auth-form-heading { border-color: rgb(23 54 33 / 12%); }
+:root[data-theme='light'] .auth-recovery-links strong { color: #17231b; }
+:root[data-theme='light'] .auth-recovery-links span,
+:root[data-theme='light'] .auth-account-footer > p { color: #56635a; }
+:root[data-theme='light'] .auth-account-footer { border-color: rgb(23 54 33 / 12%); }
+:root[data-theme='light'] .auth-page .auth-form.is-login .auth-recovery-links .text-button { border-color: #d5e1d7; background: #f8fbf8; color: #087744; }
+:root[data-theme='light'] .auth-page .auth-form.is-login .auth-create-account { color: #087744; }
+:root[data-theme='light'] .auth-page > .auth-form.is-login {
+  background: linear-gradient(145deg, rgb(255 255 255 / 96%), rgb(243 249 244 / 98%));
+}
+:root[data-theme='light'] .auth-page .auth-form.is-login > input {
+  border-color: #d5e1d7;
+  background: #f8fbf8;
+  color: #17231b;
 }
 
 .auth-page .resume-field label {
@@ -4278,6 +4491,34 @@ body {
   font-size: 0.9rem;
 }
 
+@media (max-width: 640px) {
+  .candidate-progress-heading {
+    align-items: start;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .candidate-progress-averages {
+    gap: 8px;
+  }
+
+  .candidate-progress-average {
+    display: grid;
+    align-content: space-between;
+    justify-content: stretch;
+    gap: 5px;
+    min-width: 0;
+    min-height: 84px;
+    padding: 10px;
+    font-size: 0.78rem;
+  }
+
+  .candidate-progress-average strong {
+    justify-self: end;
+    font-size: 1.15rem;
+  }
+}
+
 .saved-practice-list {
   margin-top: clamp(36px, 5vh, 56px);
 }
@@ -4621,6 +4862,33 @@ body {
     padding: 52px clamp(24px, 8vw, 64px) 64px;
   }
 
+  .main-auth-login { flex-basis: 100dvh; height: 100dvh; min-height: 100dvh; max-height: 100dvh; }
+  .main-auth-login .auth-page {
+    gap: 8px;
+    align-content: center;
+    padding: 66px 24px 12px;
+  }
+  .auth-brand-row { top: 14px; left: 24px; right: 24px; min-height: 48px; }
+  .auth-brand-button .aura-assistant-mark { width: 36px; height: 36px; }
+  .auth-brand-button { font-size: 1.18rem; }
+  .main-auth-login .auth-eyebrow { display: none; }
+  .main-auth-login .auth-page .welcome-copy h1 { font-size: clamp(2rem, 7.4vw, 2.8rem); line-height: .97; }
+  .main-auth-login .auth-page .auth-form.is-login { padding: 14px 18px; border-radius: 20px; }
+  .main-auth-login .auth-form-heading { margin-bottom: 10px; padding-bottom: 8px; }
+  .main-auth-login .auth-form-heading span { font-size: .72rem; }
+  .main-auth-login .auth-form-heading h2 { margin-top: 3px; font-size: 1.45rem; }
+  .main-auth-login .auth-form-heading p { display: none; }
+  .main-auth-login .auth-page .auth-form.is-login > input { min-height: 44px; }
+  .main-auth-login .auth-page .auth-form.is-login .primary-button { min-height: 46px; margin-top: 2px; }
+  .main-auth-login .auth-account-footer { gap: 3px; margin-top: 0; padding-top: 7px; }
+  .main-auth-login .auth-account-footer > p { font-size: .78rem; }
+  .main-auth-login .auth-page .auth-form.is-login .auth-create-account { min-height: 38px; }
+  .main-auth-login .auth-page .auth-form.is-login .auth-back-button { min-height: 32px; }
+  .main-auth-login .auth-recovery-links { gap: 7px; }
+  .main-auth-login .auth-recovery-links .text-button { min-height: 46px; padding: 6px 9px; }
+  .main-auth-login .auth-recovery-links strong,
+  .main-auth-login .auth-recovery-links span { font-size: .75rem; }
+
   .auth-page .welcome-copy h1 {
     max-width: 14ch;
     font-size: clamp(3.1rem, 11vw, 5rem);
@@ -4651,6 +4919,9 @@ body {
     padding: 40px 20px 44px;
   }
 
+  .main-auth-login .auth-page { padding-right: 18px; padding-left: 18px; }
+  .auth-brand-row { left: 18px; right: 18px; }
+
   .auth-page > .resume-field {
     padding: 22px;
     border-radius: 16px;
@@ -4669,7 +4940,20 @@ body {
   }
 }
 
+@media (max-height: 720px) and (min-width: 761px) {
+  .main-auth-login .auth-page { gap: 28px; padding-top: 88px; padding-bottom: 22px; }
+  .main-auth-login .auth-page .welcome-copy h1 { font-size: clamp(2.8rem, 5vw, 4.6rem); }
+  .main-auth-login .auth-form.is-login { padding: 22px 28px; }
+  .main-auth-login .auth-form-heading { margin-bottom: 16px; padding-bottom: 13px; }
+  .main-auth-login .auth-form-heading h2 { font-size: 1.8rem; }
+  .main-auth-login .auth-page .auth-form.is-login > input { min-height: 48px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .auth-brand-button .aura-assistant-mark,
+  .auth-brand-button span,
+  .auth-glow-word { animation: none; }
+  .auth-brand-button:hover .aura-assistant-mark { transform: none; }
   .aura-intro,
   .aura-intro *,
   .welcome-panel,
@@ -4888,14 +5172,34 @@ body {
 }
 
 /* First-run account choice and college activation. */
-.first-run-main { min-height: calc(100dvh - 72px); }
+:root:has(.first-run-main),
+body:has(.first-run-main),
+#root:has(.first-run-main) {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.first-run-main {
+  position: fixed;
+  z-index: 1;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  min-height: 0;
+  max-height: 100dvh;
+  padding: 0;
+  overflow: hidden;
+}
 
 .first-run-panel {
   position: relative;
   display: grid;
   align-items: center;
   width: 100%;
-  min-height: calc(100dvh - 72px);
+  height: 100%;
+  min-height: 100%;
+  max-height: 100%;
   margin: 0;
   padding: clamp(36px, 7vw, 104px) clamp(24px, 8vw, 144px);
   overflow: hidden;
@@ -4908,6 +5212,29 @@ body {
   color: #f6faf6;
   box-shadow: none;
 }
+
+.first-run-brand {
+  position: absolute;
+  z-index: 2;
+  top: 22px;
+  left: clamp(24px, 6.3vw, 120px);
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: #f4fbf5;
+  font: inherit;
+  font-size: 1.3rem;
+  font-weight: 850;
+  letter-spacing: .14em;
+  cursor: pointer;
+}
+
+.first-run-brand .aura-assistant-mark { width: 42px; height: 42px; animation: aura-head-float 3.8s ease-in-out infinite; }
+.first-run-brand span { animation: auth-brand-glow 4.2s ease-in-out infinite; }
+.first-run-brand:focus-visible { outline: 2px solid #91e2a8; outline-offset: 5px; border-radius: 8px; }
 
 .first-run-panel::after {
   position: absolute;
@@ -5014,13 +5341,24 @@ body {
 
 .first-run-signin,
 .first-run-back { min-height: 44px; margin: 0; color: #c8e8d0; }
-.first-run-signin { justify-self: start; }
+.first-run-signin {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  margin-top: 22px;
+  padding: 0;
+  text-align: left;
+}
+.first-run-signin > span { color: #bdcfc1; font-weight: 500; }
+.first-run-signin strong { color: #a5e9b4; font-weight: 750; }
+.first-run-signin:hover strong { color: #e5ffeb; }
 .first-run-signin:hover,
 .first-run-back:hover { color: #fff; }
 
 .first-run-screen--institution {
-  grid-template-rows: auto 1fr;
-  align-items: start;
+  grid-template-rows: auto auto;
+  align-items: center;
 }
 
 .first-run-back {
@@ -5031,14 +5369,24 @@ body {
   justify-self: start;
 }
 
-.first-run-screen--institution .welcome-copy { align-self: center; }
-.first-run-screen--institution .institution-mode-switch { grid-column: 2; grid-row: 2; }
-.first-run-screen--institution .first-run-key-form { grid-column: 2; grid-row: 3; }
-.first-run-screen--institution .first-run-college-match { grid-column: 2; grid-row: 4; }
-.first-run-screen--institution .first-run-account-form { grid-column: 2; grid-row: 5; }
-.first-run-screen--institution .faculty-join-form { grid-row: 3; }
-.first-run-screen--institution .feedback-error { grid-column: 2; grid-row: auto; }
-.first-run-screen--institution .first-run-signin { grid-column: 1; grid-row: 4; }
+.first-run-screen--institution .welcome-copy { grid-column: 1; grid-row: 2; align-self: center; }
+.first-run-institution-content {
+  grid-column: 2;
+  grid-row: 2;
+  display: grid;
+  align-content: center;
+  gap: 14px;
+  width: 100%;
+  max-width: 520px;
+  justify-self: end;
+}
+
+.first-run-institution-content--college-admin > .first-run-key-form,
+.first-run-institution-content--college-admin > .first-run-account-form,
+.first-run-institution-content--faculty > .faculty-join-form,
+.first-run-institution-content > .feedback-error {
+  animation: first-run-content-enter 360ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
 
 .institution-mode-switch {
   display: inline-flex;
@@ -5140,7 +5488,6 @@ body {
 .first-run-college-label { display: block; margin-bottom: 3px; color: #bdcfc1; font-size: 0.8rem; }
 .first-run-college-match strong { display: block; font-size: 1.05rem; overflow-wrap: anywhere; }
 .first-run-panel .feedback-error { z-index: 1; max-width: 520px; color: #ffb6b6; }
-.first-run-screen--institution .first-run-signin { align-self: center; }
 
 .faculty-invitations {
   display: grid;
@@ -5185,6 +5532,8 @@ body {
   .first-run-screen--institution .first-run-account-form,
   .first-run-screen--institution .feedback-error,
   .first-run-screen--institution .first-run-signin { grid-column: 1; grid-row: auto; }
+  .first-run-screen--institution .welcome-copy { grid-column: 1; grid-row: auto; }
+  .first-run-institution-content { grid-column: 1; grid-row: auto; max-width: none; }
   .faculty-invitation-form { grid-template-columns: 1fr; }
   .faculty-invitation-form .primary-button { justify-self: start; }
 }
@@ -6112,8 +6461,14 @@ body {
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
+@keyframes first-run-content-enter {
+  from { opacity: 0; transform: translateY(12px) scale(0.99); filter: blur(2px); }
+  to { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+}
+
 @media (max-width: 760px) {
-  .first-run-panel { padding: 42px 24px; }
+  .first-run-panel { padding: 88px 24px 42px; overflow-y: auto; overscroll-behavior: contain; }
+  .first-run-brand { top: 14px; left: 24px; }
   .first-run-screen { grid-template-columns: minmax(0, 1fr); gap: 32px; }
   .first-run-panel .welcome-copy h1 { max-width: 13ch; font-size: clamp(2.8rem, 13vw, 4.6rem); }
   .first-run-choices,
@@ -6131,6 +6486,10 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .first-run-screen,
-  .first-run-college-match { animation: none !important; }
+  .first-run-college-match,
+  .first-run-institution-content > .first-run-key-form,
+  .first-run-institution-content > .first-run-account-form,
+  .first-run-institution-content > .faculty-join-form,
+  .first-run-institution-content > .feedback-error { animation: none !important; }
   .first-run-choice { transition: background-color 180ms ease, border-color 180ms ease; }
 }

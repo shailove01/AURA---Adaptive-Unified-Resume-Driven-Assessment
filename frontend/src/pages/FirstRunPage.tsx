@@ -1,10 +1,12 @@
 import { useState, type FormEvent } from 'react'
+import { AuraMark } from '../components/AuraAssistantWidget'
 
 type FirstRunPageProps = {
   apiBaseUrl: string
   onChooseCandidate: () => void
   onSignIn: () => void
   onActivationComplete: (collegeName: string, email: string) => void
+  onToggleTheme: () => void
 }
 
 type Screen = 'choice' | 'institution'
@@ -25,6 +27,7 @@ export function FirstRunPage({
   onChooseCandidate,
   onSignIn,
   onActivationComplete,
+  onToggleTheme,
 }: FirstRunPageProps) {
   const [screen, setScreen] = useState<Screen>('choice')
   const [direction, setDirection] = useState<Direction>('forward')
@@ -137,11 +140,18 @@ export function FirstRunPage({
       className={`first-run-panel first-run-panel--${screen}`}
       aria-labelledby="first-run-heading"
     >
+      <button type="button" className="first-run-brand" onClick={onToggleTheme} aria-label="Toggle color theme">
+        <AuraMark /><span>AURA</span>
+      </button>
       {screen === 'choice' ? (
         <div className={`first-run-screen first-run-screen--choice first-run-screen--${direction}`}>
           <div className="welcome-copy">
             <h1 id="first-run-heading">Welcome to AURA.</h1>
-            <p className="intro-copy">Choose how you’ll use AURA on this computer.</p>
+            <p className="intro-copy">Choose a workspace to get started.</p>
+            <button type="button" className="text-button first-run-signin" onClick={onSignIn}>
+              <span>Already have an account?</span>
+              <strong>Sign in <span aria-hidden="true">→</span></strong>
+            </button>
           </div>
           <div className="first-run-choices" role="group" aria-label="Choose your workspace type">
             <button type="button" className="first-run-choice" onClick={onChooseCandidate}>
@@ -159,9 +169,6 @@ export function FirstRunPage({
               <span className="first-run-choice-action">Continue to institution setup <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 10h12m-5-5 5 5-5 5" /></svg></span>
             </button>
           </div>
-          <button type="button" className="text-button first-run-signin" onClick={onSignIn}>
-            Already have an account? Sign in
-          </button>
         </div>
       ) : (
         <div className={`first-run-screen first-run-screen--institution first-run-screen--${institutionMode} first-run-screen--${direction}`}>
@@ -175,8 +182,13 @@ export function FirstRunPage({
           <div className="welcome-copy">
             <h1 id="first-run-heading">Join your institution.</h1>
             <p className="intro-copy">Choose the account you’re setting up. Faculty members need a one-time join code from their college administrator.</p>
+            <button type="button" className="text-button first-run-signin" onClick={onSignIn}>
+              <span>Already have an account?</span>
+              <strong>Sign in <span aria-hidden="true">→</span></strong>
+            </button>
           </div>
 
+          <div className={`first-run-institution-content first-run-institution-content--${institutionMode}`}>
           <div className="institution-mode-switch" role="tablist" aria-label="Institution account type">
             <button type="button" role="tab" aria-selected={institutionMode === 'college-admin'} className={institutionMode === 'college-admin' ? 'is-selected' : ''} onClick={() => { setInstitutionMode('college-admin'); setError('') }}>
               College admin
@@ -292,9 +304,7 @@ export function FirstRunPage({
           )}
 
           {error && <p className="feedback feedback-error" role="alert">{error}</p>}
-          <button type="button" className="text-button first-run-signin" onClick={onSignIn}>
-            Already have an account? Sign in
-          </button>
+          </div>
         </div>
       )}
     </section>
