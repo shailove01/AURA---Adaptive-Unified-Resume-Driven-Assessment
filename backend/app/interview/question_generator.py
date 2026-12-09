@@ -1,4 +1,5 @@
 import logging
+import os
 import time
 
 from google.genai import types
@@ -180,10 +181,22 @@ Rules:
     except GeminiGenerationError:
         raise
     except Exception as exc:
+        provider_message = getattr(exc, "message", None)
+        if not isinstance(provider_message, str) or not provider_message.strip():
+            provider_message = str(exc)
+        api_key = os.getenv("GEMINI_API_KEY", "")
+        if api_key:
+            provider_message = provider_message.replace(api_key, "[REDACTED]")
+        provider_message = " ".join(provider_message.split())[:300]
         logging.getLogger("uvicorn.error").error(
-            "Gemini interview question request failed: model=%s error_type=%s",
+            "Gemini interview question request failed: model=%s "
+            "error_type=%s http_status=%s provider_status=%s "
+            "provider_message=%s",
             model,
             type(exc).__name__,
+            getattr(exc, "code", "unknown"),
+            getattr(exc, "status", "unknown"),
+            provider_message or "unavailable",
         )
         raise GeminiGenerationError(
             "Gemini could not generate an interview question"
