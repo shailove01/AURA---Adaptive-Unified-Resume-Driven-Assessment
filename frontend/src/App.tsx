@@ -207,6 +207,22 @@ type CandidateDashboard = {
   active_interviews: number
   completed_interviews: number
   total_answered_turns: number
+  rubric_averages: {
+    evaluated_answers: number
+    relevance_score: number | null
+    evidence_score: number | null
+    completeness_score: number | null
+  }
+  recent_progress: Array<{
+    interview_id: string
+    role: string
+    created_at: string
+    evaluated_answers: number
+    overall_score: number
+    relevance_score: number
+    evidence_score: number
+    completeness_score: number
+  }>
 }
 
 type CandidateInterview = {

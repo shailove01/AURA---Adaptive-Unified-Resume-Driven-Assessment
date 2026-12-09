@@ -4086,6 +4086,166 @@ body {
   letter-spacing: -0.045em;
 }
 
+.candidate-progress {
+  margin-top: clamp(38px, 5vh, 58px);
+  padding: clamp(20px, 3vw, 32px);
+  border: 1px solid color-mix(in srgb, var(--brand) 24%, var(--border));
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--brand) 4%, var(--bg));
+}
+
+.candidate-progress-heading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 22px;
+}
+
+.candidate-progress-heading .eyebrow {
+  margin: 0 0 8px;
+  font-size: 0.7rem;
+}
+
+.candidate-progress-heading h2 {
+  margin: 0;
+  color: var(--text-h);
+  font-size: clamp(1.35rem, 2.2vw, 1.8rem);
+  letter-spacing: -0.035em;
+}
+
+.candidate-progress-heading p:not(.eyebrow) {
+  margin: 8px 0 0;
+  color: var(--text);
+  line-height: 1.5;
+}
+
+.candidate-progress-heading > span {
+  flex: 0 0 auto;
+  color: var(--text);
+  font-size: 0.82rem;
+}
+
+.candidate-progress-averages {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.candidate-progress-average {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 72px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--bg) 78%, transparent);
+  color: var(--text);
+  font-size: 0.88rem;
+}
+
+.candidate-progress-average strong,
+.candidate-progress-overall {
+  color: var(--brand);
+  font-size: 1.35rem;
+  white-space: nowrap;
+}
+
+.candidate-progress-average small,
+.candidate-progress-overall small {
+  font-size: 0.75rem;
+}
+
+.candidate-progress-history {
+  margin-top: 28px;
+}
+
+.candidate-progress-history h3 {
+  margin: 0 0 12px;
+  color: var(--text-h);
+  font-size: 1rem;
+}
+
+.candidate-progress-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+  gap: 12px;
+}
+
+.candidate-progress-session {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--bg) 78%, transparent);
+}
+
+.candidate-progress-session > header {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.candidate-progress-session > header > div {
+  display: grid;
+  gap: 5px;
+}
+
+.candidate-progress-session > header > div strong {
+  color: var(--text-h);
+}
+
+.candidate-progress-session > header > div span {
+  color: var(--text);
+  font-size: 0.78rem;
+}
+
+.candidate-progress-bar-row {
+  display: grid;
+  grid-template-columns: minmax(108px, 0.8fr) minmax(70px, 1fr) 30px;
+  align-items: center;
+  gap: 9px;
+  color: var(--text);
+  font-size: 0.75rem;
+}
+
+.candidate-progress-track {
+  height: 7px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--text) 15%, transparent);
+}
+
+.candidate-progress-track > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--brand);
+}
+
+.candidate-progress-bar-row > strong {
+  color: var(--text-h);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.candidate-progress-note,
+.candidate-progress-empty {
+  display: block;
+  margin: 18px 0 0;
+  color: var(--text);
+  font-size: 0.78rem;
+  line-height: 1.55;
+}
+
+.candidate-progress-empty {
+  font-size: 0.9rem;
+}
+
 .saved-practice-list {
   margin-top: clamp(36px, 5vh, 56px);
 }

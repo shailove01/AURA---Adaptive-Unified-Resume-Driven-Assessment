@@ -175,8 +175,28 @@ class InterviewListItemResponse(BaseModel):
     current_stage : InterviewStage
     created_at: datetime
 
+class CandidateRubricAverages(BaseModel):
+    evaluated_answers: int
+    relevance_score: float | None
+    evidence_score: float | None
+    completeness_score: float | None
+
+
+class CandidatePracticeProgress(BaseModel):
+    interview_id: str
+    role: str
+    created_at: datetime
+    evaluated_answers: int
+    overall_score: float
+    relevance_score: float
+    evidence_score: float
+    completeness_score: float
+
+
 class CandidateDashboardResponse(BaseModel):
-    total_interviews : int
-    active_interviews : int
-    completed_interviews : int
-    total_answered_turns : int
+    total_interviews: int
+    active_interviews: int
+    completed_interviews: int
+    total_answered_turns: int
+    rubric_averages: CandidateRubricAverages
+    recent_progress: list[CandidatePracticeProgress]

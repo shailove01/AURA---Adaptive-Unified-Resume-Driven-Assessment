@@ -433,11 +433,70 @@ def get_candidate_dashboard(db : Session,
                                     Interview.user_id == user_id,
                                     InterviewTurn.candidate_answer.isnot(None))
                                     .scalar())
+
+    rubric_filter = (
+        Interview.user_id == user_id,
+        InterviewTurn.relevance_score.isnot(None),
+        InterviewTurn.evidence_score.isnot(None),
+        InterviewTurn.completeness_score.isnot(None),
+    )
+    rubric_row = (
+        db.query(
+            func.count(InterviewTurn.id),
+            func.avg(InterviewTurn.relevance_score),
+            func.avg(InterviewTurn.evidence_score),
+            func.avg(InterviewTurn.completeness_score),
+        )
+        .join(Interview, Interview.id == InterviewTurn.interview_id)
+        .filter(*rubric_filter)
+        .one()
+    )
+    recent_rows = (
+        db.query(
+            Interview.id,
+            Interview.role,
+            Interview.created_at,
+            func.count(InterviewTurn.id),
+            func.avg(InterviewTurn.score),
+            func.avg(InterviewTurn.relevance_score),
+            func.avg(InterviewTurn.evidence_score),
+            func.avg(InterviewTurn.completeness_score),
+        )
+        .join(InterviewTurn, InterviewTurn.interview_id == Interview.id)
+        .filter(*rubric_filter)
+        .group_by(Interview.id, Interview.role, Interview.created_at)
+        .order_by(Interview.created_at.desc(), Interview.id.desc())
+        .limit(5)
+        .all()
+    )
+
+    def rounded(value):
+        return round(float(value), 1) if value is not None else None
+
     return {
         "total_interviews": total_interviews or 0 ,
         "active_interviews": active_interviews or 0,
         "completed_interviews" : completed_interviews or 0,
         "total_answered_turns": total_answered_turns or 0,
+        "rubric_averages": {
+            "evaluated_answers": rubric_row[0] or 0,
+            "relevance_score": rounded(rubric_row[1]),
+            "evidence_score": rounded(rubric_row[2]),
+            "completeness_score": rounded(rubric_row[3]),
+        },
+        "recent_progress": [
+            {
+                "interview_id": str(row[0]),
+                "role": row[1],
+                "created_at": row[2],
+                "evaluated_answers": row[3],
+                "overall_score": rounded(row[4]),
+                "relevance_score": rounded(row[5]),
+                "evidence_score": rounded(row[6]),
+                "completeness_score": rounded(row[7]),
+            }
+            for row in reversed(recent_rows)
+        ],
     }
 
 

@@ -2,6 +2,22 @@ type CandidateDashboardSummary = {
   total_interviews: number
   active_interviews: number
   total_answered_turns: number
+  rubric_averages: {
+    evaluated_answers: number
+    relevance_score: number | null
+    evidence_score: number | null
+    completeness_score: number | null
+  }
+  recent_progress: Array<{
+    interview_id: string
+    role: string
+    created_at: string
+    evaluated_answers: number
+    overall_score: number
+    relevance_score: number
+    evidence_score: number
+    completeness_score: number
+  }>
 }
 
 type SavedInterview = {
@@ -50,6 +66,11 @@ export function CandidateDashboardPage({
     interview.status === 'IN_PROGRESS' || interview.status === 'PAUSED',
   )
   const firstName = fullName.trim().split(/\s+/)[0] || 'there'
+  const rubricDimensions = dashboard ? [
+    { label: 'Relevance', value: dashboard.rubric_averages.relevance_score },
+    { label: 'Evidence & reasoning', value: dashboard.rubric_averages.evidence_score },
+    { label: 'Completeness', value: dashboard.rubric_averages.completeness_score },
+  ] : []
 
   return (
     <section className="candidate-dashboard" aria-labelledby="candidate-dashboard-heading">
@@ -116,6 +137,69 @@ export function CandidateDashboardPage({
                 <dd>{dashboard.total_answered_turns}</dd>
               </div>
             </dl>
+          )}
+
+          {dashboard && (
+            <section className="candidate-progress" aria-labelledby="candidate-progress-heading">
+              <div className="candidate-progress-heading">
+                <div>
+                  <p className="eyebrow">YOUR ANSWER SKILLS</p>
+                  <h2 id="candidate-progress-heading">Practice progress</h2>
+                  <p>See how your answer content scores across recent practices.</p>
+                </div>
+                <span>{dashboard.rubric_averages.evaluated_answers} evaluated {dashboard.rubric_averages.evaluated_answers === 1 ? 'answer' : 'answers'}</span>
+              </div>
+
+              {dashboard.rubric_averages.evaluated_answers > 0 ? (
+                <>
+                  <div className="candidate-progress-averages" aria-label="Average answer rubric scores">
+                    {rubricDimensions.map(({ label, value }) => (
+                      <article className="candidate-progress-average" key={label}>
+                        <span>{label}</span>
+                        <strong>{value?.toFixed(1)}<small>/10</small></strong>
+                      </article>
+                    ))}
+                  </div>
+
+                  <div className="candidate-progress-history">
+                    <h3>Recent practice snapshots</h3>
+                    <div className="candidate-progress-list">
+                      {dashboard.recent_progress.map((practice) => (
+                        <article className="candidate-progress-session" key={practice.interview_id}>
+                          <header>
+                            <div>
+                              <strong>{practice.role}</strong>
+                              <span>{formatCreatedAt(practice.created_at)} · {practice.evaluated_answers} {practice.evaluated_answers === 1 ? 'answer' : 'answers'}</span>
+                            </div>
+                            <strong className="candidate-progress-overall">{practice.overall_score.toFixed(1)}<small>/10</small></strong>
+                          </header>
+                          {[
+                            ['Relevance', practice.relevance_score],
+                            ['Evidence & reasoning', practice.evidence_score],
+                            ['Completeness', practice.completeness_score],
+                          ].map(([label, score]) => (
+                            <div className="candidate-progress-bar-row" key={label as string}>
+                              <span>{label}</span>
+                              <div
+                                className="candidate-progress-track"
+                                role="img"
+                                aria-label={`${label}: ${Number(score).toFixed(1)} out of 10`}
+                              >
+                                <span style={{ width: `${Math.max(0, Math.min(100, Number(score) * 10))}%` }} />
+                              </div>
+                              <strong>{Number(score).toFixed(1)}</strong>
+                            </div>
+                          ))}
+                        </article>
+                      ))}
+                    </div>
+                  </div>
+                  <small className="candidate-progress-note">Practice guidance based on answer content only. It does not assess accent or fluency and is not a hiring decision.</small>
+                </>
+              ) : (
+                <p className="candidate-progress-empty">Complete and evaluate a practice answer to start seeing your skill breakdown here.</p>
+              )}
+            </section>
           )}
 
           {savedInterviews.length > 0 ? (

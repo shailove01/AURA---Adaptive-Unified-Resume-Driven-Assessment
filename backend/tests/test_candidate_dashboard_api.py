@@ -74,6 +74,9 @@ def test_candidate_dashboard_only_counts_own_interviews(client):
     assert body["active_interviews"] == 0
     assert body["completed_interviews"] == 0
     assert body["total_answered_turns"] == 0
+    assert body["rubric_averages"]["evaluated_answers"] == 0
+    assert body["rubric_averages"]["relevance_score"] is None
+    assert body["recent_progress"] == []
 
 def test_candidate_dashboard_counts_completed_interviews(client):
     headers = auth_headers(
@@ -120,3 +123,5 @@ def test_candidate_dashboard_counts_completed_interviews(client):
     assert body["total_interviews"] == 1
     assert body["active_interviews"] == 0
     assert body["completed_interviews"] == 1
+    assert body["rubric_averages"]["evaluated_answers"] == 0
+    assert body["recent_progress"] == []

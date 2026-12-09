@@ -43,6 +43,13 @@ def test_candidate_can_complete_interview_and_dashboard_updates(client, monkeypa
         "active_interviews": 0,
         "completed_interviews": 0,
         "total_answered_turns": 0,
+        "rubric_averages": {
+            "evaluated_answers": 0,
+            "relevance_score": None,
+            "evidence_score": None,
+            "completeness_score": None,
+        },
+        "recent_progress": [],
     }
 
     resume = client.post(
@@ -131,12 +138,20 @@ def test_candidate_can_complete_interview_and_dashboard_updates(client, monkeypa
 
     dashboard = client.get("/api/v1/dashboard", headers=headers)
     assert dashboard.status_code == 200
-    assert dashboard.json() == {
-        "total_interviews": 1,
-        "active_interviews": 0,
-        "completed_interviews": 1,
-        "total_answered_turns": 1,
+    dashboard_body = dashboard.json()
+    assert dashboard_body["total_interviews"] == 1
+    assert dashboard_body["active_interviews"] == 0
+    assert dashboard_body["completed_interviews"] == 1
+    assert dashboard_body["total_answered_turns"] == 1
+    assert dashboard_body["rubric_averages"] == {
+        "evaluated_answers": 1,
+        "relevance_score": 8.0,
+        "evidence_score": 7.0,
+        "completeness_score": 9.0,
     }
+    assert len(dashboard_body["recent_progress"]) == 1
+    assert dashboard_body["recent_progress"][0]["role"] == "Product Manager"
+    assert dashboard_body["recent_progress"][0]["overall_score"] == 8.0
 
 
 def test_candidate_can_end_after_reviewing_an_evaluated_answer(
