@@ -34,16 +34,19 @@ Set the App Service runtime to Python 3.12 on Linux. Configure these application
 
 Use the App Service startup command `bash /home/site/wwwroot/start.sh`. It applies the existing Alembic migrations before starting FastAPI. The `/health` endpoint checks both the API and database connection.
 
-Do not paste any connection string, key, or publish profile into chat, source files, or screenshots. Use Azure's secret app settings and GitHub Actions repository secrets.
+Do not paste any connection string, key, client secret, or publish profile into chat, source files, or screenshots. Use Azure's secret app settings and GitHub Actions repository secrets.
 
 ## GitHub deployment setup
 
-After creating the App Service, add these repository secrets under GitHub → AURA repository → Settings → Secrets and variables → Actions:
+The workflow uses GitHub OpenID Connect (OIDC), so it does not need App Service basic publishing authentication or a publish-profile password.
 
-- `AZURE_WEBAPP_NAME`: the App Service name.
-- `AZURE_WEBAPP_PUBLISH_PROFILE`: the App Service publish profile XML downloaded from Azure.
+1. In Microsoft Entra ID → App registrations, create a single-tenant app registration for GitHub deployment.
+2. On that app registration, add a federated credential for the GitHub Actions **branch** identity. Use repository `shailove01/AURA---Adaptive-Unified-Resume-Driven-Assessment` and branch `master`; don't use an environment subject unless the workflow is changed to use that environment.
+3. In the Azure portal, open the `aura-api` Web App → Access control (IAM) and grant the app registration's service principal the **Website Contributor** role scoped to this Web App only.
+4. In GitHub → AURA repository → Settings → Secrets and variables → Actions, add secrets `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, and `AZURE_SUBSCRIPTION_ID` from the app registration and Azure subscription.
+5. Add the repository variable `AZURE_WEBAPP_NAME` with value `aura-api`.
 
-Then run **Deploy AURA backend to Azure** from GitHub → Actions → the workflow → Run workflow. This workflow is manual by design; it will not deploy until the Azure app and secrets are ready.
+Then run **Deploy AURA backend to Azure** from GitHub → Actions → the workflow → Run workflow. This workflow is manual by design; it will not deploy until the federated credential, app-scoped role assignment, and GitHub secrets are ready.
 
 ## Database move and cutover
 
