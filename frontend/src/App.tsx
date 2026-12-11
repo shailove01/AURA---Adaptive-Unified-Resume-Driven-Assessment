@@ -158,7 +158,7 @@ const REPORT_PAGE_SIZE = 50
 const CANDIDATE_PAGE_SIZE = 50
 const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL?.trim()
-  || 'https://aura-api-demo.onrender.com'
+  || 'https://aura-api-g5hpa6gnbqdha0hc.indiasouthcentral-01.azurewebsites.net'
 ).replace(/\/+$/, '')
 
 type CurrentUser = {

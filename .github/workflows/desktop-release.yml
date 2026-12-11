@@ -70,7 +70,7 @@ jobs:
       - name: Build and publish signed installers and updater manifest
         uses: tauri-apps/tauri-action@v1
         env:
-          VITE_API_BASE_URL: https://aura-api-demo.onrender.com
+          VITE_API_BASE_URL: https://aura-api-g5hpa6gnbqdha0hc.indiasouthcentral-01.azurewebsites.net
           VITE_SENTRY_DSN: ${{ vars.SENTRY_FRONTEND_DSN }}
           # This token is scoped to the public releases-only repository.
           GITHUB_TOKEN: ${{ secrets.AURA_RELEASES_TOKEN }}

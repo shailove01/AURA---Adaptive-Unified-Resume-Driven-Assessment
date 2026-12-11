@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "AURA",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "identifier": "com.shailove01.aura.desktop",
   "build": {
     "frontendDist": "../dist",
@@ -28,7 +28,7 @@
           "'self'",
           "ipc:",
           "http://ipc.localhost",
-          "https://aura-api-demo.onrender.com"
+          "https://aura-api-g5hpa6gnbqdha0hc.indiasouthcentral-01.azurewebsites.net"
         ],
         "img-src": ["'self'", "asset:", "http://asset.localhost", "data:", "blob:"],
         "font-src": ["'self'", "data:"],
