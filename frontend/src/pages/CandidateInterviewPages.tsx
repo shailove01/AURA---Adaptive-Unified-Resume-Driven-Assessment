@@ -19,6 +19,21 @@ type VoiceRecognitionWindow = Window & {
   webkitSpeechRecognition?: new () => VoiceRecognition
 }
 
+type QuestionSpeechState = 'idle' | 'speaking' | 'paused'
+
+function preferredEnglishVoice(voices: SpeechSynthesisVoice[], language: string) {
+  const normalizedLanguage = language.toLowerCase().replace('_', '-')
+  const matchingVoices = voices.filter((voice) => voice.lang.toLowerCase().replace('_', '-') === normalizedLanguage)
+  const englishVoices = matchingVoices.length
+    ? matchingVoices
+    : voices.filter((voice) => voice.lang.toLowerCase().startsWith('en-'))
+  const maleIndianVoice = englishVoices.find((voice) =>
+    /\b(male|ravi|prabhat|hemant|arjun|amit|neel)\b/i.test(voice.name),
+  )
+
+  return maleIndianVoice ?? englishVoices[0] ?? null
+}
+
 type CodingLanguage = 'python' | 'javascript' | 'java' | 'cpp'
 
 export type CandidateFluencyEstimate = {
@@ -111,12 +126,21 @@ export function CandidateQuestionPage({
 }: CandidateQuestionPageProps) {
   const isCodingQuestion = stage === 'CODING'
   const [voiceLanguage, setVoiceLanguage] = useState('en-IN')
+  const [speechRate, setSpeechRate] = useState(1)
+  const [availableSpeechVoices, setAvailableSpeechVoices] = useState<SpeechSynthesisVoice[]>([])
+  const [selectedSpeechVoiceURI, setSelectedSpeechVoiceURI] = useState('')
   const voiceScope = `${stage}:${question}`
+  const [questionSpeech, setQuestionSpeech] = useState({ scope: '', state: 'idle' as QuestionSpeechState })
+  const questionSpeechState = questionSpeech.scope === voiceScope ? questionSpeech.state : 'idle'
   const [listeningScope, setListeningScope] = useState('')
   const [voiceMessage, setVoiceMessage] = useState({ scope: '', text: '' })
   const recognitionRef = useRef<VoiceRecognition | null>(null)
+  const questionUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null)
   const voiceBaseTextRef = useRef('')
   const spokenSegmentsRef = useRef<Array<{ transcript: string; durationMs: number }>>([])
+  const englishSpeechVoices = availableSpeechVoices.filter((voice) => voice.lang.toLowerCase().startsWith('en-'))
+  const selectedSpeechVoice = englishSpeechVoices.find((voice) => voice.voiceURI === selectedSpeechVoiceURI)
+    ?? preferredEnglishVoice(englishSpeechVoices, voiceLanguage)
   const isListening = listeningScope === voiceScope && voiceScope !== ''
   const voiceStatus = voiceMessage.scope === voiceScope ? voiceMessage.text : ''
   const codeEntryDisabled = isRunningCode
@@ -130,10 +154,20 @@ export function CandidateQuestionPage({
   }, [])
 
   useEffect(() => {
+    if (!('speechSynthesis' in window)) return
+
+    const loadVoices = () => setAvailableSpeechVoices(window.speechSynthesis.getVoices())
+    loadVoices()
+    window.speechSynthesis.addEventListener('voiceschanged', loadVoices)
+    return () => window.speechSynthesis.removeEventListener('voiceschanged', loadVoices)
+  }, [])
+
+  useEffect(() => {
     const activeRecognition = recognitionRef.current
     recognitionRef.current = null
     activeRecognition?.abort()
     window.speechSynthesis?.cancel()
+    questionUtteranceRef.current = null
     spokenSegmentsRef.current = []
     onFluencyEstimateChange(null)
   }, [question, stage, onFluencyEstimateChange])
@@ -142,19 +176,54 @@ export function CandidateQuestionPage({
     setVoiceMessage({ scope: voiceScope, text })
   }
 
-  function readQuestionAloud() {
+  function toggleQuestionSpeech() {
     if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) {
       setVoiceStatus('Read-aloud is not available in this app. You can read the question above.')
       return
     }
 
+    if (questionSpeechState === 'speaking') {
+      window.speechSynthesis.pause()
+      setQuestionSpeech({ scope: voiceScope, state: 'paused' })
+      setVoiceStatus('Question paused. Resume when you are ready.')
+      return
+    }
+
+    if (questionSpeechState === 'paused') {
+      window.speechSynthesis.resume()
+      setQuestionSpeech({ scope: voiceScope, state: 'speaking' })
+      setVoiceStatus('Reading the question aloud…')
+      return
+    }
+
     window.speechSynthesis.cancel()
     const utterance = new SpeechSynthesisUtterance(question)
-    utterance.lang = voiceLanguage
-    utterance.onend = () => setVoiceStatus('Question read aloud.')
-    utterance.onerror = () => setVoiceStatus('Could not read the question aloud. You can read it above.')
+    utterance.lang = selectedSpeechVoice?.lang ?? voiceLanguage
+    utterance.rate = speechRate
+    if (selectedSpeechVoice) utterance.voice = selectedSpeechVoice
+    utterance.onend = () => {
+      if (questionUtteranceRef.current !== utterance) return
+      questionUtteranceRef.current = null
+      setQuestionSpeech({ scope: voiceScope, state: 'idle' })
+      setVoiceStatus('Question read aloud.')
+    }
+    utterance.onerror = () => {
+      if (questionUtteranceRef.current !== utterance) return
+      questionUtteranceRef.current = null
+      setQuestionSpeech({ scope: voiceScope, state: 'idle' })
+      setVoiceStatus('Could not read the question aloud. You can read it above.')
+    }
+    questionUtteranceRef.current = utterance
+    setQuestionSpeech({ scope: voiceScope, state: 'speaking' })
     setVoiceStatus('Reading the question aloud…')
     window.speechSynthesis.speak(utterance)
+  }
+
+  function stopQuestionSpeech() {
+    questionUtteranceRef.current = null
+    window.speechSynthesis?.cancel()
+    setQuestionSpeech({ scope: voiceScope, state: 'idle' })
+    setVoiceStatus('Question audio stopped.')
   }
 
   function startVoiceAnswer() {
@@ -163,6 +232,12 @@ export function CandidateQuestionPage({
     if (!Recognition) {
       setVoiceStatus('Live speech transcription is not available in this app. You can type your answer instead.')
       return
+    }
+
+    if (questionUtteranceRef.current) {
+      questionUtteranceRef.current = null
+      window.speechSynthesis?.cancel()
+      setQuestionSpeech({ scope: voiceScope, state: 'idle' })
     }
 
     try {
@@ -316,7 +391,24 @@ export function CandidateQuestionPage({
         <div className="answer-field">
           <section className={`voice-practice${isListening ? ' is-listening' : ''}`} aria-labelledby="voice-practice-heading">
             <div className="voice-practice-heading-row">
-              <div className="voice-orb" aria-hidden="true"><span /></div>
+              <button
+                type="button"
+                className={`voice-orb voice-orb-button${questionSpeechState !== 'idle' ? ' is-playing' : ''}`}
+                onClick={toggleQuestionSpeech}
+                disabled={savingAnswer || answerEvaluated || isListening}
+                aria-label={questionSpeechState === 'speaking'
+                  ? 'Pause question audio'
+                  : questionSpeechState === 'paused'
+                    ? 'Resume question audio'
+                    : 'Read question aloud'}
+                title={questionSpeechState === 'speaking'
+                  ? 'Pause question audio'
+                  : questionSpeechState === 'paused'
+                    ? 'Resume question audio'
+                    : 'Read question aloud'}
+              >
+                <span aria-hidden="true">{questionSpeechState === 'speaking' ? 'Ⅱ' : '▶'}</span>
+              </button>
               <div>
                 <h2 id="voice-practice-heading">Voice practice</h2>
                 <p>Hear the question and speak your answer. The transcript appears below.</p>
@@ -334,9 +426,41 @@ export function CandidateQuestionPage({
                 <option value="en-US">English (United States)</option>
                 <option value="en-GB">English (United Kingdom)</option>
               </select>
-              <button type="button" className="secondary-button" onClick={readQuestionAloud} disabled={savingAnswer || answerEvaluated}>
-                Read question aloud
-              </button>
+              {englishSpeechVoices.length > 0 && (
+                <label htmlFor="spoken-voice">
+                  Spoken voice
+                  <select
+                    id="spoken-voice"
+                    value={selectedSpeechVoice?.voiceURI ?? ''}
+                    onChange={(event) => setSelectedSpeechVoiceURI(event.currentTarget.value)}
+                    disabled={questionSpeechState !== 'idle' || isListening || savingAnswer || answerEvaluated}
+                  >
+                    {englishSpeechVoices.map((voice) => (
+                      <option key={voice.voiceURI} value={voice.voiceURI}>
+                        {voice.name} ({voice.lang})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <label htmlFor="speech-rate">
+                Playback speed
+                <select
+                  id="speech-rate"
+                  value={speechRate}
+                  onChange={(event) => setSpeechRate(Number(event.currentTarget.value))}
+                  disabled={questionSpeechState !== 'idle' || isListening || savingAnswer || answerEvaluated}
+                >
+                  <option value={0.85}>0.85× · Slower</option>
+                  <option value={1}>1× · Normal</option>
+                  <option value={1.15}>1.15× · Faster</option>
+                </select>
+              </label>
+              {questionSpeechState !== 'idle' && (
+                <button type="button" className="secondary-button" onClick={stopQuestionSpeech}>
+                  Stop audio
+                </button>
+              )}
               {isListening ? (
                 <button type="button" className="secondary-button" onClick={stopVoiceAnswer}>
                   Stop listening
