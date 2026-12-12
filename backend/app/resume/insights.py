@@ -4,7 +4,7 @@ import re
 import time
 
 from google.genai import types
-from google.genai.errors import ServerError
+from google.genai.errors import APIError, ServerError
 from pydantic import ValidationError
 
 from app.interview.gemini_client import (
@@ -27,6 +27,19 @@ logger = logging.getLogger("uvicorn.error")
 MAX_SERVER_ERROR_ATTEMPTS = 2
 INSIGHTS_MAX_OUTPUT_TOKENS = 2_000
 CHAT_MAX_OUTPUT_TOKENS = 700
+
+
+def _safe_provider_message(exc: APIError) -> str:
+    """Return bounded Gemini diagnostics without logging credentials or PII."""
+    message = str(exc.message or "").replace("\r", " ").replace("\n", " ")
+    message = re.sub(r"AIza[0-9A-Za-z_-]{20,}", "[REDACTED_API_KEY]", message)
+    message = re.sub(r"(?i)Bearer\s+\S+", "Bearer [REDACTED]", message)
+    message = re.sub(
+        r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b",
+        "[REDACTED_EMAIL]",
+        message,
+    )
+    return message[:400]
 
 
 class ResumeInsightsError(RuntimeError):
@@ -91,6 +104,18 @@ def _generate_json(prompt: str, *, max_output_tokens: int) -> str:
         ) from exc
     except ResumeInsightsError:
         raise
+    except APIError as exc:
+        logger.error(
+            "Gemini resume insight request rejected: model=%s http_status=%s "
+            "provider_status=%s provider_message=%s",
+            model,
+            exc.code,
+            exc.status or "UNKNOWN",
+            _safe_provider_message(exc) or "No provider message returned",
+        )
+        raise ResumeInsightsError(
+            "AI could not complete this resume request. Please try again."
+        ) from exc
     except Exception as exc:
         logger.error(
             "Gemini resume insight request failed: model=%s error_type=%s",
