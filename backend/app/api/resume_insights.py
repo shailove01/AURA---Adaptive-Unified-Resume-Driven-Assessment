@@ -36,7 +36,9 @@ def require_candidate(current_user: User = Depends(get_current_user)) -> User:
 
 
 @router.post("/analyze", response_model=ResumeInsightsResponse)
-@limiter.limit("5/hour")
+# The authenticated-user key keeps each student's allowance independent.
+# Twenty analyses per hour supports normal iteration while bounding AI spend.
+@limiter.limit("20/hour")
 async def analyze_resume_endpoint(
     request: Request,
     payload: ResumeInsightsInput,
