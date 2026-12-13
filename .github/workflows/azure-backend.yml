@@ -1,8 +1,12 @@
 name: Deploy AURA backend to Azure
 
 on:
+  push:
+    branches: [master]
+    paths:
+      - "backend/**"
+      - ".github/workflows/azure-backend.yml"
   workflow_dispatch:
-
 permissions:
   contents: read
   id-token: write
