@@ -9,7 +9,9 @@ type CandidateResumePageProps = {
 type CandidateRolePageProps = {
   resumeText: string
   targetRole: string
+  codingMode: boolean
   onRoleChange: (role: string) => void
+  onCodingModeChange: (enabled: boolean) => void
   onChooseDifferentResume: () => void
   onCreateInterview: () => void
 }
@@ -53,7 +55,9 @@ export function CandidateResumePage({
 export function CandidateRolePage({
   resumeText,
   targetRole,
+  codingMode,
   onRoleChange,
+  onCodingModeChange,
   onChooseDifferentResume,
   onCreateInterview,
 }: CandidateRolePageProps) {
@@ -83,6 +87,34 @@ export function CandidateRolePage({
           maxLength={120}
         />
       </div>
+
+      <fieldset className="interview-mode-picker">
+        <legend>Practice mode</legend>
+        <label className={`interview-mode-option${!codingMode ? ' is-selected' : ''}`}>
+          <input
+            type="radio"
+            name="interview-mode"
+            checked={!codingMode}
+            onChange={() => onCodingModeChange(false)}
+          />
+          <span>
+            <strong>Standard interview</strong>
+            <small>Practice introductions, experience, and role-specific questions.</small>
+          </span>
+        </label>
+        <label className={`interview-mode-option${codingMode ? ' is-selected' : ''}`}>
+          <input
+            type="radio"
+            name="interview-mode"
+            checked={codingMode}
+            onChange={() => onCodingModeChange(true)}
+          />
+          <span>
+            <strong>Coding interview</strong>
+            <small>Solve a coding problem, run your solution, and get adaptive feedback.</small>
+          </span>
+        </label>
+      </fieldset>
 
       <button
         type="button"

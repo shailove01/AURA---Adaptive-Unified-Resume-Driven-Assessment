@@ -260,6 +260,7 @@ type CandidateInterview = {
   difficulty: string
   status: 'CREATED' | 'IN_PROGRESS' | 'PAUSED' | 'COMPLETED' | 'CANCELLED'
   coding_required: boolean
+  interview_mode?: 'STANDARD' | 'CODING'
   current_stage: InterviewStage
   created_at: string
 }
@@ -297,13 +298,17 @@ type CandidateAnswerSuggestion = {
 function getNextStage(
   stage: InterviewStage,
   codingRequired: boolean,
+  codingMode: boolean,
+  codingChallengesCompleted: number,
 ): InterviewStage | null {
   switch (stage) {
-    case 'DEVICE_CHECK': return 'INTRODUCTION'
+    case 'DEVICE_CHECK': return codingMode ? 'CODING' : 'INTRODUCTION'
     case 'INTRODUCTION': return 'RESUME_DISCUSSION'
     case 'RESUME_DISCUSSION': return 'TECHNICAL'
     case 'TECHNICAL': return codingRequired ? 'CODING' : 'CLOSING'
-    case 'CODING': return 'CODING_EVALUATION'
+    case 'CODING':
+      if (!codingMode) return 'CODING_EVALUATION'
+      return codingChallengesCompleted < 3 ? 'CODING' : 'CLOSING'
     case 'CODING_EVALUATION': return 'CODE_DISCUSSION'
     case 'CODE_DISCUSSION': return 'CLOSING'
     default: return null
@@ -396,9 +401,11 @@ function App() {
   const [messageIsError, setMessageIsError] = useState(false)
   const [resumeText , setResumeText] = useState('')
   const [targetRole, setTargetRole] = useState('')
+  const [codingMode, setCodingMode] = useState(false)
   const [interviewId, setInterviewId] = useState('')
   const [interviewCreatedAt, setInterviewCreatedAt] = useState('')
   const [codingRequired, setCodingRequired] = useState(false)
+  const [codingChallengesCompleted, setCodingChallengesCompleted] = useState(0)
   const [currentStage, setCurrentStage] = useState<InterviewStage>('SETUP')
   const [questionStage, setQuestionStage] = useState<InterviewStage>('SETUP')
   const [firstQuestion, setFirstQuestion] = useState('')
@@ -1234,6 +1241,8 @@ function App() {
     setInterviewId('')
     setInterviewCreatedAt('')
     setCodingRequired(false)
+    setCodingMode(false)
+    setCodingChallengesCompleted(0)
     setCurrentStage('SETUP')
     setQuestionStage('SETUP')
     setFirstQuestion('')
@@ -1271,6 +1280,8 @@ function App() {
     setInterviewId('')
     setInterviewCreatedAt('')
     setCodingRequired(false)
+    setCodingMode(false)
+    setCodingChallengesCompleted(0)
     setCurrentStage('SETUP')
     setQuestionStage('SETUP')
     setFirstQuestion('')
@@ -1396,6 +1407,10 @@ function App() {
       setTargetRole(interview.role)
       setInterviewCreatedAt(interview.created_at)
       setCodingRequired(interview.coding_required)
+      setCodingMode(interview.interview_mode === 'CODING')
+      setCodingChallengesCompleted(
+        turnsResult.filter((turn) => turn.stage === 'CODING' && turn.score != null).length,
+      )
       setCurrentStage(restoredStage)
 
       if (latestTurn && latestTurn.stage === restoredStage) {
@@ -1574,6 +1589,7 @@ function App() {
       setInterviewId('')
       setInterviewCreatedAt('')
       setCodingRequired(false)
+      setCodingChallengesCompleted(0)
       setCurrentStage('SETUP')
       setQuestionStage('SETUP')
       setFirstQuestion('')
@@ -1599,10 +1615,11 @@ function App() {
         body: JSON.stringify({
           role,
           difficulty: 'INTERMEDIATE',
+          interview_mode: codingMode ? 'CODING' : 'STANDARD',
         }),
       })
 
-      const result: { id?: string; coding_required?: boolean; created_at?: string; detail?: string } =
+      const result: { id?: string; coding_required?: boolean; interview_mode?: 'STANDARD' | 'CODING'; created_at?: string; detail?: string } =
         await response.json()
       if (!response.ok || !result.id || typeof result.coding_required !== 'boolean' || !result.created_at) {
         setMessage(result.detail ?? 'Could not create the interview.')
@@ -1612,6 +1629,8 @@ function App() {
       setInterviewId(result.id)
       setInterviewCreatedAt(result.created_at)
       setCodingRequired(result.coding_required)
+      setCodingChallengesCompleted(0)
+      setCodingMode(result.interview_mode === 'CODING')
 
       const stageResponse = await fetch(`${API_BASE_URL}/api/v1/interviews/${result.id}/stage`,
         {
@@ -1620,7 +1639,7 @@ function App() {
             Authorization: `Bearer ${accessToken}`,
             'Content-Type': 'application/json'
           },
-          body: JSON.stringify({ next_stage: 'DEVICE_CHECK' })
+          body: JSON.stringify({ next_stage: codingMode ? 'CODING' : 'DEVICE_CHECK' })
         })
 
       if (!stageResponse.ok) {
@@ -1657,7 +1676,12 @@ function App() {
       // Advance only once. If generation fails after the stage changes, a retry
       // continues from that stage instead of skipping another one.
       if (answerEvaluated && questionStage === currentStage) {
-        const nextStage = getNextStage(currentStage, codingRequired)
+        const nextStage = getNextStage(
+          currentStage,
+          codingRequired,
+          codingMode,
+          codingChallengesCompleted,
+        )
         if (!nextStage) {
           setMessage('There are no more interview questions. You can finish now.')
           setMessageIsError(true)
@@ -1801,6 +1825,7 @@ function App() {
       } =
         await evaluationResponse.json()
 
+      let wasAlreadyEvaluated = false
       if (!evaluationResponse.ok) {
         const answerWasAlreadyEvaluated =
           evaluationResponse.status === 409
@@ -1811,6 +1836,7 @@ function App() {
           setMessageIsError(true)
           return false
         }
+        wasAlreadyEvaluated = true
         const turnsResponse = await fetch(
           `${API_BASE_URL}/api/v1/interviews/${interviewId}/turns`,
           { headers: { Authorization: `Bearer ${accessToken}` } },
@@ -1856,6 +1882,9 @@ function App() {
       }
 
       setAnswerEvaluated(true)
+      if (questionStage === 'CODING' && !wasAlreadyEvaluated) {
+        setCodingChallengesCompleted((count) => count + 1)
+      }
       setPendingCodeAnswer('')
       setMessage('Answer saved and evaluated. Continue to the next stage.')
       setMessageIsError(false)
@@ -2505,7 +2534,9 @@ function App() {
             <CandidateRolePage
               resumeText={resumeText}
               targetRole={targetRole}
+              codingMode={codingMode}
               onRoleChange={setTargetRole}
+              onCodingModeChange={setCodingMode}
               onChooseDifferentResume={() => navigateTo('/candidate/resume')}
               onCreateInterview={() => void handleCreateInterview()}
             />

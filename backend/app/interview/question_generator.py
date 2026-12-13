@@ -75,6 +75,24 @@ def generate_interview_question(
     else:
         resume_context = "No resume provided. Ask a role-relevant question without assuming candidate-specific experience."
 
+    coding_instructions = ""
+    if stage == "CODING":
+        coding_instructions = """
+
+Coding-stage requirements:
+- Present one self-contained programming problem for the candidate to solve.
+- State the task, input/output expectations, constraints, and at least one small example.
+- Match the requested difficulty and role; make the task progressively harder or easier based on the supplied difficulty.
+- Do not ask a behavioral question, provide a solution, or reveal hidden test cases.
+- Keep the prompt language-neutral and suitable for Python, JavaScript, Java, or C++.
+""".rstrip()
+
+    resume_question_rule = (
+        "For non-coding stages, when resume details are available, base the question on a specific stated skill, project, or experience."
+        if stage == "CODING"
+        else "When resume details are available, base the question on a specific skill, project, or experience stated in the resume."
+    )
+
     prompt = f"""
 You are AURA, a professional AI interviewer.
 
@@ -92,12 +110,13 @@ Previous questions:
 
 Rules:
 - Ask one clear, role-relevant question.
-- When resume details are available, base the question on a specific skill, project, or experience stated in the resume.
+- {resume_question_rule}
 - Do not invent candidate experience or assume details not present in the resume.
 - Do not repeat a previous question.
 - Do not provide an answer, hint, scoring rubric, introduction, or markdown.
 - Return only the question text.
 - Question should be complete, grammatically correct and end with ?.
+{coding_instructions}
 """.strip()
 
     model = "unresolved"

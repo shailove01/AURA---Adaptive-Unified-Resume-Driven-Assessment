@@ -40,10 +40,20 @@ def create_interview(
     college_id: UUID,
 ):
     normalized_role = data.role.strip().casefold()
-    coding_required = normalized_role in CODING_ROLES
+    coding_required = (
+        data.interview_mode == "CODING"
+        if data.interview_mode is not None
+        else normalized_role in CODING_ROLES
+    )
+    interview_mode = (
+        data.interview_mode.value
+        if data.interview_mode
+        else "CODING" if coding_required else "STANDARD"
+    )
     interview = Interview(user_id=user_id, college_id=college_id, role=data.role.strip(),
                           difficulty = data.difficulty.value,
-                          coding_required=coding_required)
+                          coding_required=coding_required,
+                          interview_mode=interview_mode)
 
     db.add(interview)
     db.commit()
@@ -60,7 +70,18 @@ def advance_interview_stage(
 
     if interview is None:
         return None
-    validate_stage_transition(interview, next_stage)
+    coding_turns_completed = (
+        db.query(InterviewTurn)
+        .filter(
+            InterviewTurn.interview_id == interview_id,
+            InterviewTurn.stage == InterviewStage.CODING.value,
+            InterviewTurn.score.isnot(None),
+        )
+        .count()
+    )
+    validate_stage_transition(
+        interview, next_stage, coding_turns_completed=coding_turns_completed
+    )
     interview.current_stage = next_stage.value
 
     if next_stage == InterviewStage.COMPLETED:

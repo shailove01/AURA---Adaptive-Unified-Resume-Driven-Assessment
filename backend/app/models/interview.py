@@ -43,6 +43,9 @@ class Interview(Base):
         default=InterviewStatus.CREATED.value,
     )
     coding_required = Column(Boolean, nullable=False, default=False)
+    interview_mode = Column(
+        String(20), nullable=False, default="STANDARD", server_default="STANDARD"
+    )
     current_stage = Column(
         String(30),
         nullable=False,

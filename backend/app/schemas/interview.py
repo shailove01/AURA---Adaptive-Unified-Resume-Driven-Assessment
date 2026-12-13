@@ -11,9 +11,16 @@ class Difficulty (str , Enum):
     ADVANCED  = "ADVANCED"
 
 
+class InterviewMode(str, Enum):
+    STANDARD = "STANDARD"
+    CODING = "CODING"
+
+
 class InterviewCreate(BaseModel):
     role: str = Field(min_length=1, max_length=120)
     difficulty : Difficulty
+    interview_mode: Optional[InterviewMode] = None
+    # None preserves the legacy role-based selection for older desktop clients.
 
     @field_validator("role")
     @classmethod
@@ -31,6 +38,7 @@ class InterviewResponse(BaseModel):
     difficulty : Difficulty
     status : str
     coding_required : bool
+    interview_mode: InterviewMode = InterviewMode.STANDARD
     current_stage : InterviewStage
     created_at: datetime
 
@@ -172,6 +180,7 @@ class InterviewListItemResponse(BaseModel):
     difficulty : Difficulty
     status : str
     coding_required : bool
+    interview_mode: InterviewMode = InterviewMode.STANDARD
     current_stage : InterviewStage
     created_at: datetime
 

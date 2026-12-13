@@ -98,6 +98,7 @@ async def create_interview_endpoint(
         "difficulty": created_interview.difficulty,
         "status" : created_interview.status,
         "coding_required" : created_interview.coding_required,
+        "interview_mode": created_interview.interview_mode,
         "current_stage" : created_interview.current_stage,
         "created_at": created_interview.created_at,
 
@@ -117,6 +118,7 @@ def list_my_interviews_endpoint(db : Session = Depends(get_db),
             "difficulty": interview.difficulty,
             "status" : interview.status,
             "coding_required": interview.coding_required,
+            "interview_mode": interview.interview_mode,
             "current_stage": interview.current_stage,
             "created_at": interview.created_at,
         }

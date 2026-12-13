@@ -25,13 +25,26 @@ BLOCKED_STATUSES = {
 }
 
 
-def get_expected_next_stage(interview) -> InterviewStage:
+CODING_CHALLENGE_COUNT = 3
+
+
+def get_expected_next_stage(
+    interview, *, coding_turns_completed: int = 0
+) -> InterviewStage:
     if interview.status in BLOCKED_STATUSES:
         raise InvalidStageTransition(
             f"Interview cannot advance while status is {interview.status}"
         )
 
     current_stage = InterviewStage(interview.current_stage)
+
+    if getattr(interview, "interview_mode", "STANDARD") == "CODING":
+        if current_stage == InterviewStage.SETUP:
+            return InterviewStage.CODING
+        if current_stage == InterviewStage.CODING:
+            if coding_turns_completed < CODING_CHALLENGE_COUNT:
+                return InterviewStage.CODING
+            return InterviewStage.CLOSING
 
     if current_stage == InterviewStage.TECHNICAL:
         if interview.coding_required:
@@ -47,8 +60,12 @@ def get_expected_next_stage(interview) -> InterviewStage:
 def validate_stage_transition(
     interview,
     next_stage: InterviewStage,
+    *,
+    coding_turns_completed: int = 0,
 ) -> None:
-    expected_stage = get_expected_next_stage(interview)
+    expected_stage = get_expected_next_stage(
+        interview, coding_turns_completed=coding_turns_completed
+    )
 
     if next_stage != expected_stage:
         raise InvalidStageTransition(

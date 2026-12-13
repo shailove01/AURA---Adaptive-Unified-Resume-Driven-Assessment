@@ -65,6 +65,16 @@ Rules:
 - Do not use markdown.
 """.strip()
 
+    if stage == "CODING":
+        prompt += """
+
+This is a coding submission. Evaluate the algorithm, correctness as supported by
+the submitted code and prompt, edge-case handling, and clarity. Treat successful
+execution as evidence only that the program ran; do not claim hidden tests passed.
+Give specific guidance on the most important improvement. The response is code,
+so do not penalize it for not being prose.
+""".strip()
+
     model = "unresolved"
     try:
         client = get_gemini_client()
