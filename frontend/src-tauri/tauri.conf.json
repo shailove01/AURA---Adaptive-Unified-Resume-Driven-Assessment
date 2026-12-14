@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "AURA",
-  "version": "0.2.8",
+  "version": "0.2.9",
   "identifier": "com.shailove01.aura.desktop",
   "build": {
     "frontendDist": "../dist",
@@ -23,23 +23,54 @@
     ],
     "security": {
       "csp": {
-        "default-src": ["'self'"],
+        "default-src": [
+          "'self'"
+        ],
         "connect-src": [
           "'self'",
           "ipc:",
           "http://ipc.localhost",
           "https://aura-api-g5hpa6gnbqdha0hc.indiasouthcentral-01.azurewebsites.net"
         ],
-        "img-src": ["'self'", "asset:", "http://asset.localhost", "data:", "blob:"],
-        "font-src": ["'self'", "data:"],
-        "style-src": ["'self'", "'unsafe-inline'"],
-        "object-src": ["'none'"],
-        "base-uri": ["'self'"],
-        "form-action": ["'self'"],
-        "frame-ancestors": ["'none'"]
+        "script-src": [
+          "'self'"
+        ],
+        "worker-src": [
+          "'self'",
+          "blob:"
+        ],
+        "img-src": [
+          "'self'",
+          "asset:",
+          "http://asset.localhost",
+          "data:",
+          "blob:"
+        ],
+        "font-src": [
+          "'self'",
+          "data:"
+        ],
+        "style-src": [
+          "'self'",
+          "'unsafe-inline'"
+        ],
+        "object-src": [
+          "'none'"
+        ],
+        "base-uri": [
+          "'self'"
+        ],
+        "form-action": [
+          "'self'"
+        ],
+        "frame-ancestors": [
+          "'none'"
+        ]
       },
       "devCsp": {
-        "default-src": ["'self'"],
+        "default-src": [
+          "'self'"
+        ],
         "connect-src": [
           "'self'",
           "ipc:",
@@ -48,15 +79,42 @@
           "ws://localhost:5173",
           "http://127.0.0.1:8000",
           "http://localhost:8000",
-          "https:"
+          "https://aura-api-g5hpa6gnbqdha0hc.indiasouthcentral-01.azurewebsites.net"
         ],
-        "img-src": ["'self'", "asset:", "http://asset.localhost", "data:", "blob:"],
-        "font-src": ["'self'", "data:"],
-        "style-src": ["'self'", "'unsafe-inline'"],
-        "object-src": ["'none'"],
-        "base-uri": ["'self'"],
-        "form-action": ["'self'"],
-        "frame-ancestors": ["'none'"]
+        "script-src": [
+          "'self'"
+        ],
+        "worker-src": [
+          "'self'",
+          "blob:"
+        ],
+        "img-src": [
+          "'self'",
+          "asset:",
+          "http://asset.localhost",
+          "data:",
+          "blob:"
+        ],
+        "font-src": [
+          "'self'",
+          "data:"
+        ],
+        "style-src": [
+          "'self'",
+          "'unsafe-inline'"
+        ],
+        "object-src": [
+          "'none'"
+        ],
+        "base-uri": [
+          "'self'"
+        ],
+        "form-action": [
+          "'self'"
+        ],
+        "frame-ancestors": [
+          "'none'"
+        ]
       }
     }
   },

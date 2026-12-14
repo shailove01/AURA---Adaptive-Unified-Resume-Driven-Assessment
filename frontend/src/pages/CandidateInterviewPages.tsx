@@ -34,7 +34,7 @@ function preferredEnglishVoice(voices: SpeechSynthesisVoice[], language: string)
   return maleIndianVoice ?? englishVoices[0] ?? null
 }
 
-type CodingLanguage = 'python' | 'javascript' | 'java' | 'cpp'
+type CodingLanguage = 'python' | 'javascript'
 
 export type CandidateFluencyEstimate = {
   score: number
@@ -334,9 +334,10 @@ export function CandidateQuestionPage({
           >
             <option value="python">Python</option>
             <option value="javascript">JavaScript</option>
-            <option value="java">Java</option>
-            <option value="cpp">C++</option>
           </select>
+          <p className="field-hint">
+            Code runs on your device in a separate browser worker. Python’s runtime may take a moment to load the first time.
+          </p>
           <label htmlFor="candidate-code">Your code</label>
           <textarea
             id="candidate-code"

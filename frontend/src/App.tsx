@@ -25,6 +25,7 @@ import auraLogo from '../src-tauri/icons/128x128@2x.png'
 import { DesktopUpdateControl } from './components/DesktopUpdateControl'
 import { AuraAssistantWidget } from './components/AuraAssistantWidget'
 import { AuraMark } from './components/AuraAssistantWidget'
+import { executeInBrowser } from './coding/codingRunner'
 
 type Theme = 'light' | 'dark'
 let auraIntroShownThisSession = false
@@ -221,7 +222,7 @@ type InterviewStage =
   | 'CLOSING'
   | 'COMPLETED'
 
-type CodingLanguage = 'python' | 'javascript' | 'java' | 'cpp'
+type CodingLanguage = 'python' | 'javascript'
 
 type CodingSubmission = {
   id: string
@@ -1970,66 +1971,25 @@ function App() {
     }
 
     setIsRunningCode(true)
-    setCodingExecutionStatus('PENDING')
+    setCodingExecutionStatus('RUNNING')
     setCodingOutput('')
     setPendingCodeAnswer('')
-    setMessage('Submitting your code...')
+    setMessage('Running your code in an isolated browser worker...')
     setMessageIsError(false)
 
     try {
-      const submissionResponse = await fetch(
-        `${API_BASE_URL}/api/v1/interviews/${interviewId}/turns/${turnId}/submissions`,
-        {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${accessToken}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ language: codingLanguage, source_code: code }),
-        },
-      )
-      const submission: CodingSubmission = await submissionResponse.json()
-
-      if (!submissionResponse.ok || !submission.id) {
-        setCodingExecutionStatus('')
-        setMessage(submission.detail ?? 'Could not submit your code.')
-        setMessageIsError(true)
-        return
-      }
-
-      setCodingSubmissionId(submission.id)
       setCodingSubmittedCode(code)
-      const executeResponse = await fetch(
-        `${API_BASE_URL}/api/v1/interviews/${interviewId}/turns/${turnId}/submissions/${submission.id}/execute`,
-        {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${accessToken}` },
-        },
-      )
-      const execution: CodingSubmission = await executeResponse.json()
-
-      if (!executeResponse.ok) {
-        setCodingExecutionStatus('')
-        setMessage(execution.detail ?? 'Could not run your code.')
-        setMessageIsError(true)
-        return
-      }
-
-      setCodingExecutionStatus(execution.execution_status)
-      if (execution.execution_status === 'RUNNING') {
-        await pollCodingSubmission(submission.id, code)
-      } else if (execution.execution_status === 'SUCCEEDED') {
-        setCodingOutput(execution.stderr || execution.stdout || '')
-        setPendingCodeAnswer(code)
-        await saveAndEvaluateAnswer(code)
-      } else {
-        setCodingOutput(execution.stderr || execution.stdout || '')
-        setMessage('Code execution failed. Review the output and try again.')
-        setMessageIsError(true)
-      }
-    } catch {
-      setCodingExecutionStatus('')
-      setMessage('Could not reach the code execution service. Please try again.')
+      const execution = await executeInBrowser(codingLanguage, code)
+      setCodingExecutionStatus('SUCCEEDED')
+      setCodingOutput([execution.stdout, execution.stderr].filter(Boolean).join('\n') || 'Code finished without printing output.')
+      setPendingCodeAnswer(code)
+      setMessage('Code ran successfully. Evaluating your solution...')
+      setMessageIsError(false)
+      await saveAndEvaluateAnswer(code)
+    } catch (error) {
+      setCodingExecutionStatus('FAILED')
+      setCodingOutput(error instanceof Error ? error.message : 'Code execution failed.')
+      setMessage('Could not run this code. Check your connection and try again.')
       setMessageIsError(true)
     } finally {
       setIsRunningCode(false)
