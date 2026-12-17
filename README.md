@@ -3,7 +3,7 @@
 AURA is an interview-practice platform built for students and academic teams. It combines resume-informed preparation, AI-assisted interview practice, coding exercises, and institution-scoped mentoring in a Windows desktop application backed by a FastAPI service.
 
 > **Desktop application:** Tauri 2 + React + TypeScript
-> **Backend:** FastAPI + PostgreSQL
+> **Backend:** FastAPI/Express + PostgreSQL or compatible MongoDB
 
 ## What AURA does
 
@@ -58,7 +58,7 @@ frontend/src-tauri/       Tauri 2 desktop shell and updater configuration
 
 - Python 3.12
 - Node.js 24 and npm
-- PostgreSQL 16 or compatible PostgreSQL
+- PostgreSQL 16 or compatible PostgreSQL or compatible MongoDB
 - Rust stable and the Windows build tools required by Tauri, if building the desktop shell
 - A Gemini API key for AI features; email, Redis, Sentry, and Judge0 credentials are optional for development
 
