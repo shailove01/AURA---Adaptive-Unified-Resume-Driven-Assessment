@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#07120e">
+  <meta name="description" content="AURA helps students turn their resume into focused interview practice, coding challenges, and useful feedback.">
+  <title>AURA — Practice with purpose</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <a class="brand" href="#home" aria-label="AURA home"><span class="logo">A</span>AURA</a>
+    <nav aria-label="Main navigation">
+      <a href="#experience">Experience</a>
+      <a href="#about">About</a>
+      <a class="nav-cta" href="#download">Get AURA <span aria-hidden="true">↗</span></a>
+    </nav>
+  </header>
+  <main id="home">
+    <section class="hero">
+      <div class="hero-copy">
+        <div class="eyebrow"><i></i> YOUR NEXT INTERVIEW STARTS HERE</div>
+        <h1>Practice with<br><em>purpose.</em></h1>
+        <p>AURA turns your resume into a starting point for focused interview practice, coding challenges, and useful feedback.</p>
+        <a class="button" id="download" href="https://github.com/shailove01/AURA-Desktop-Releases/releases/latest" data-latest-download>
+          <span aria-hidden="true">↓</span><span class="button-label">Download AURA for Windows</span><span aria-hidden="true">↗</span>
+        </a>
+        <small id="release-note" aria-live="polite">Opening the latest Windows release…</small>
+        <noscript><small>JavaScript is needed to select the latest installer. You can browse all releases on GitHub.</small></noscript>
+      </div>
+      <div class="visual" aria-hidden="true">
+        <div class="halo halo1"></div><div class="halo halo2"></div>
+        <div class="orb">A<span>✦</span></div>
+        <i class="spark s1"></i><i class="spark s2"></i><i class="spark s3"></i>
+        <div class="float-card">✦ <span>One question at a time</span></div>
+      </div>
+      <div class="scroll">SCROLL TO DISCOVER <span>↓</span></div>
+    </section>
+    <section id="experience" class="features">
+      <div class="eyebrow">A PRACTICE SPACE THAT MOVES WITH YOU</div>
+      <h2>Your story.<br><em>Your next step.</em></h2>
+      <div class="grid">
+        <article><label>01 / PREPARE</label><div class="ico" aria-hidden="true">✳</div><h3>Start with your story</h3><p>Explore role ideas, strengths, and ways to make your resume clearer.</p></article>
+        <article><label>02 / PRACTICE</label><div class="ico" aria-hidden="true">◎</div><h3>Find your rhythm</h3><p>Work through adaptive interview questions and reflect on each answer.</p></article>
+        <article><label>03 / GROW</label><div class="ico" aria-hidden="true">⌘</div><h3>Build confidence</h3><p>Try coding and voice practice, then keep track of your progress.</p></article>
+      </div>
+    </section>
+    <section id="about" class="end">
+      <div class="seal" aria-hidden="true">A</div>
+      <div><div class="eyebrow">YOUR POTENTIAL, IN PRACTICE</div><h2>Ready when<br><em>you are.</em></h2></div>
+      <a class="button" href="#download">Get AURA <span aria-hidden="true">↑</span></a>
+    </section>
+  </main>
+  <footer>
+    <a class="brand" href="#home"><span class="logo">A</span>AURA</a>
+    <span>Make practice count.</span>
+    <a href="https://github.com/shailove01/AURA---Adaptive-Unified-Resume-Driven-Assessment">GitHub ↗</a>
+  </footer>
+  <script>
+    (() => {
+      const releaseApi = 'https://api.github.com/repos/shailove01/AURA-Desktop-Releases/releases/latest';
+      const download = document.querySelector('[data-latest-download]');
+      const label = document.querySelector('.button-label');
+      const note = document.querySelector('#release-note');
+
+      fetch(releaseApi, { headers: { Accept: 'application/vnd.github+json' } })
+        .then(response => {
+          if (!response.ok) throw new Error('Latest release is temporarily unavailable.');
+          return response.json();
+        })
+        .then(release => {
+          const installer = release.assets?.find(asset => /_x64-setup\.exe$/i.test(asset.name));
+          if (!installer) throw new Error('Windows installer not found in the latest release.');
+          download.href = installer.browser_download_url;
+          label.textContent = 'Download latest for Windows';
+          note.textContent = `Latest release ${release.tag_name} · Windows 10/11`;
+        })
+        .catch(() => {
+          label.textContent = 'View Windows releases';
+          note.textContent = 'Choose the latest Windows installer from the AURA releases page.';
+        });
+    })();
+  </script>
+</body>
+</html>
