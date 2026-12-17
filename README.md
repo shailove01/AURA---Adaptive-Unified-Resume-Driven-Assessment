@@ -2,7 +2,6 @@
 
 AURA is an interview-practice platform built for students and academic teams. It combines resume-informed preparation, AI-assisted interview practice, coding exercises, and institution-scoped mentoring in a Windows desktop application backed by a FastAPI service.
 
-> **Project:** Web Development – II (CA222B), MCA
 > **Desktop application:** Tauri 2 + React + TypeScript
 > **Backend:** FastAPI + PostgreSQL
 
