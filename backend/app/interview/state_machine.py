@@ -71,7 +71,10 @@ def get_expected_next_stage(
         )
 
     if getattr(interview, "interview_mode", "STANDARD") == "CODING":
-        if current_stage == InterviewStage.SETUP:
+        if (
+            current_stage == InterviewStage.SETUP
+            and getattr(interview, "section_type", "TECHNICAL") == "DSA"
+        ):
             return InterviewStage.CODING
         if current_stage == InterviewStage.CODING:
             if coding_turns_completed < CODING_CHALLENGE_COUNT:

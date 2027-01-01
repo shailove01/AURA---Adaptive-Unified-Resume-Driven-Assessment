@@ -56,7 +56,10 @@ def create_interview(
             if data.interview_mode
             else "CODING" if coding_required else "STANDARD"
         )
-        section_type = "DSA" if interview_mode == "CODING" else "TECHNICAL"
+        # Older clients only tell us whether coding is required. Keep those
+        # sessions in the full technical interview flow; standalone DSA is an
+        # explicit section selection from newer clients.
+        section_type = "TECHNICAL"
     interview = Interview(user_id=user_id, college_id=college_id, role=data.role.strip(),
                           difficulty = data.difficulty.value,
                           coding_required=coding_required,
