@@ -1,5 +1,9 @@
 
+import asyncio
+import logging
 import os
+from contextlib import asynccontextmanager
+from datetime import datetime, timedelta, timezone
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -50,10 +54,11 @@ from app.api.admin import router as admin_router, faculty_router
 from app.api.resume import router as resume_router
 from app.api.resume_insights import router as resume_insights_router
 from app.api.owner import router as owner_router
-from app.api.company_patterns import router as company_patterns_router
+from app.api.company_patterns import refresh_pattern_source, router as company_patterns_router
+from app.models.company_pattern import CompanyPattern
 from sqlalchemy import text
 from sqlalchemy.orm import Session
-from app.core.database import get_db
+from app.core.database import SessionLocal, get_db
 from app.core.rate_limit import limiter
 
 def _get_allowed_origins() -> list[str]:
@@ -75,6 +80,51 @@ def _get_allowed_origins() -> list[str]:
 
 allowed_origins = _get_allowed_origins()
 
+
+def _check_due_company_pattern_sources() -> None:
+    cutoff = datetime.now(timezone.utc) - timedelta(hours=24)
+    with SessionLocal() as db:
+        patterns = (
+            db.query(CompanyPattern)
+            .filter((CompanyPattern.checked_at.is_(None)) | (CompanyPattern.checked_at <= cutoff))
+            .with_for_update(skip_locked=True)
+            .all()
+        )
+        for pattern in patterns:
+            try:
+                refresh_pattern_source(pattern)
+            except Exception:
+                logging.getLogger(__name__).exception(
+                    "Could not check company source for pattern %s", pattern.id
+                )
+        db.commit()
+
+
+@asynccontextmanager
+async def app_lifespan(_app):
+    task = None
+    if is_production:
+        async def monitor_sources():
+            while True:
+                try:
+                    await asyncio.to_thread(_check_due_company_pattern_sources)
+                except Exception:
+                    logging.getLogger(__name__).exception(
+                        "Scheduled company source check failed"
+                    )
+                await asyncio.sleep(24 * 60 * 60)
+
+        task = asyncio.create_task(monitor_sources())
+    try:
+        yield
+    finally:
+        if task is not None:
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+
 app = FastAPI(
     title = "AURA API",
     description = "Developed By Shailove Singh",
@@ -82,6 +132,7 @@ app = FastAPI(
     docs_url=None if is_production else "/docs",
     redoc_url=None if is_production else "/redoc",
     openapi_url=None if is_production else "/openapi.json",
+    lifespan=app_lifespan,
 )
 app.state.limiter = limiter
 

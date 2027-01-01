@@ -85,6 +85,18 @@ def _view(pattern: CompanyPattern, *, published: bool = False) -> dict:
     }
 
 
+def refresh_pattern_source(pattern: CompanyPattern) -> bool:
+    fingerprint = _source_fingerprint(pattern.official_source_url)
+    changed = pattern.source_fingerprint is not None and fingerprint != pattern.source_fingerprint
+    pattern.checked_at = datetime.now(timezone.utc)
+    if changed:
+        pattern.pending_source_fingerprint = fingerprint
+        pattern.status = "REVIEW_REQUIRED"
+    elif pattern.source_fingerprint is None:
+        pattern.source_fingerprint = fingerprint
+    return changed
+
+
 @router.get("/company-patterns", response_model=list[CompanyPatternResponse])
 def list_published_company_patterns(db: Session = Depends(get_db)):
     patterns = (
@@ -161,14 +173,7 @@ def check_company_pattern_source(
     pattern = db.get(CompanyPattern, pattern_id)
     if pattern is None:
         raise HTTPException(status_code=404, detail="Company pattern not found.")
-    fingerprint = _source_fingerprint(pattern.official_source_url)
-    pattern.checked_at = datetime.now(timezone.utc)
-    changed = pattern.source_fingerprint is not None and fingerprint != pattern.source_fingerprint
-    if changed:
-        pattern.pending_source_fingerprint = fingerprint
-        pattern.status = "REVIEW_REQUIRED"
-    elif pattern.source_fingerprint is None:
-        pattern.source_fingerprint = fingerprint
+    refresh_pattern_source(pattern)
     db.commit()
     db.refresh(pattern)
     return _view(pattern)
