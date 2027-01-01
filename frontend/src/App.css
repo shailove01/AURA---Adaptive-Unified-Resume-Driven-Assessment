@@ -515,6 +515,29 @@ main {
 .multiple-choice-option:has(input:checked) { border-color: var(--accent-color, #3659c9); }
 .multiple-choice-options:disabled .multiple-choice-option { cursor: default; }
 
+.company-pattern-form,
+.company-pattern-card {
+  display: grid;
+  gap: 10px;
+  margin-top: 20px;
+  padding: 20px;
+  border: 1px solid var(--border-color, #d9dfe7);
+  border-radius: 14px;
+  background: var(--panel-surface, #fff);
+}
+
+.company-pattern-form h3,
+.company-pattern-card h3,
+.company-pattern-heading p { margin: 0; }
+.company-pattern-form textarea { font-family: ui-monospace, Consolas, monospace; }
+.company-pattern-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.company-pattern-heading p { margin-top: 5px; text-transform: capitalize; }
+.company-pattern-card > p { margin: 4px 0; }
+.company-pattern-card > a { width: fit-content; }
+.company-pattern-card .admin-user-actions { flex-wrap: wrap; }
+.pattern-review-badge { padding: 5px 9px; border-radius: 999px; background: #fff1d6; color: #704b00; font-size: .8rem; font-weight: 650; }
+.company-pattern-versions { display: grid; gap: 6px; margin: 4px 0 0; padding-left: 22px; }
+
 /* Route-based desktop flow */
 .workflow-progress,
 .candidate-page-nav {

@@ -40,6 +40,7 @@ from app.core.database import get_db
 from app.core.rate_limit import limiter
 from app.main import app
 from app.models.coding_submission import CodingSubmission
+from app.models.company_pattern import CompanyPattern, CompanyPatternVersion
 from app.models.college import College
 from app.models.interview import Interview
 from app.models.interview_turn import InterviewTurn

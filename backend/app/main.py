@@ -50,6 +50,7 @@ from app.api.admin import router as admin_router, faculty_router
 from app.api.resume import router as resume_router
 from app.api.resume_insights import router as resume_insights_router
 from app.api.owner import router as owner_router
+from app.api.company_patterns import router as company_patterns_router
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 from app.core.database import get_db
@@ -104,6 +105,7 @@ app.include_router(faculty_router, prefix="/api/v1")
 app.include_router(resume_router, prefix="/api/v1")
 app.include_router(resume_insights_router, prefix="/api/v1")
 app.include_router(owner_router, prefix="/api/v1")
+app.include_router(company_patterns_router, prefix="/api/v1")
 app.add_middleware(CORSMiddleware,
                    allow_origins=allowed_origins,
                    allow_credentials=False,

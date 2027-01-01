@@ -549,6 +549,7 @@ function App() {
       const isValidRoute = route === `${workspace}/reports`
         || (currentUser.is_admin && route === '/admin/candidates')
         || (currentUser.is_admin && route === '/admin/home')
+        || (currentUser.is_admin && route === '/admin/company-patterns')
         || (currentUser.is_admin && route === '/admin/users')
         || (currentUser.is_admin && /^\/admin\/candidates\/[0-9a-f-]+$/i.test(route))
         || new RegExp(`^${workspace}/reports/[0-9a-f-]+$`, 'i').test(route)

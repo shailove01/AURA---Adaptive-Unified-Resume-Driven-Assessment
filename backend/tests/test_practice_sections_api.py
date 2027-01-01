@@ -150,3 +150,87 @@ def test_combined_assessment_starts_with_aptitude_and_is_listed(client):
     listed = client.get("/api/v1/interviews", headers=headers)
     assert listed.status_code == 200
     assert listed.json()[0]["section_type"] == "COMBINED"
+
+
+def test_admin_can_publish_and_review_company_pattern_source_changes(client, db_session, monkeypatch):
+    from app.api import company_patterns
+    from app.models.user import User
+
+    password = "SecurePass123!"
+    registered = client.post(
+        "/api/v1/auth/register",
+        json={
+            "full_name": "Pattern Administrator",
+            "email": "pattern-admin@example.com",
+            "password": password,
+        },
+    )
+    assert registered.status_code == 201
+    admin = db_session.query(User).filter(User.email == "pattern-admin@example.com").one()
+    admin.is_admin = True
+    db_session.commit()
+    login = client.post(
+        "/api/v1/auth/login",
+        json={"email": "pattern-admin@example.com", "password": password},
+    )
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+    created = client.post(
+        "/api/v1/admin/company-patterns",
+        headers=headers,
+        json={
+            "company_name": "Example Company",
+            "role_family": "Software engineering",
+            "official_source_url": "https://careers.example.com/assessment",
+            "sections": [
+                {"section_type": "APTITUDE", "time_limit_seconds": 900, "question_count": 20},
+                {"section_type": "DSA", "time_limit_seconds": 1800, "question_count": 2},
+            ],
+        },
+    )
+    assert created.status_code == 201
+    assert created.json()["status"] == "DRAFT"
+    pattern_id = created.json()["id"]
+
+    published = client.post(
+        f"/api/v1/admin/company-patterns/{pattern_id}/publish",
+        headers=headers,
+    )
+    assert published.status_code == 200
+    assert published.json()["version"] == 1
+    assert published.json()["status"] == "PUBLISHED"
+
+    versions = client.get(
+        f"/api/v1/admin/company-patterns/{pattern_id}/versions",
+        headers=headers,
+    )
+    assert versions.status_code == 200
+    assert [version["version"] for version in versions.json()] == [1]
+
+    public_patterns = client.get("/api/v1/company-patterns")
+    assert public_patterns.status_code == 200
+    assert public_patterns.json()[0]["company_name"] == "Example Company"
+
+    monkeypatch.setattr(company_patterns, "_source_fingerprint", lambda _: "a" * 64)
+    first_check = client.post(
+        f"/api/v1/admin/company-patterns/{pattern_id}/check-source",
+        headers=headers,
+    )
+    assert first_check.status_code == 200
+    assert first_check.json()["source_changed"] is False
+
+    monkeypatch.setattr(company_patterns, "_source_fingerprint", lambda _: "b" * 64)
+    changed_check = client.post(
+        f"/api/v1/admin/company-patterns/{pattern_id}/check-source",
+        headers=headers,
+    )
+    assert changed_check.status_code == 200
+    assert changed_check.json()["status"] == "REVIEW_REQUIRED"
+    assert changed_check.json()["source_changed"] is True
+
+    republished = client.post(
+        f"/api/v1/admin/company-patterns/{pattern_id}/publish",
+        headers=headers,
+    )
+    assert republished.status_code == 200
+    assert republished.json()["version"] == 2

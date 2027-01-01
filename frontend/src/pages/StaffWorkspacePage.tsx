@@ -3,6 +3,7 @@ import { AdminCandidateReviewPage } from './AdminCandidateReviewPage'
 import { FacultyInvitationManagement } from './FacultyInvitationManagement'
 import { SectionManagement } from './SectionManagement'
 import { FacultyMentorWorkspace } from './FacultyMentorWorkspace'
+import { CompanyPatternManagement } from './CompanyPatternManagement'
 import type {
   AdminCandidate,
   AdminCandidatePerformance,
@@ -83,7 +84,7 @@ type StaffWorkspacePageProps = {
   userSavingId: string
   assignmentSavingId: string
   reportBackLabel: string
-  onNavigate: (path: '/admin/home' | '/admin/candidates' | '/admin/reports' | '/admin/users' | '/faculty/reports') => void
+  onNavigate: (path: '/admin/home' | '/admin/candidates' | '/admin/reports' | '/admin/users' | '/admin/company-patterns' | '/faculty/reports') => void
   onLogout: () => void
   onBackToReports: () => void
   onOpenReport: (interview: StaffInterview) => void
@@ -164,6 +165,7 @@ export function StaffWorkspacePage({
   const isAdmin = user.is_admin
   const isAdminUserRoute = isAdmin && route === '/admin/users'
   const isAdminHomeRoute = isAdmin && route === '/admin/home'
+  const isAdminCompanyPatternsRoute = isAdmin && route === '/admin/company-patterns'
   const isAdminCandidateRoute = isAdmin && (route === '/admin/candidates' || Boolean(candidateId))
   const isViewingReport = Boolean(selectedReport && route.includes('/reports/'))
   const hasSearchQuery = adminUserQuery.trim().length > 0
@@ -191,6 +193,15 @@ export function StaffWorkspacePage({
               onClick={() => onNavigate('/admin/home')}
             >
               Home
+            </button>
+          )}
+          {isAdmin && (
+            <button
+              type="button"
+              className={`workspace-nav-link${isAdminCompanyPatternsRoute ? ' is-current' : ''}`}
+              onClick={() => onNavigate('/admin/company-patterns')}
+            >
+              Company patterns
             </button>
           )}
           {isAdmin && (
@@ -278,6 +289,8 @@ export function StaffWorkspacePage({
             </button>
           </div>
         </section>
+      ) : isAdminCompanyPatternsRoute ? (
+        <CompanyPatternManagement apiBaseUrl={apiBaseUrl} accessToken={accessToken} />
       ) : isAdminCandidateRoute ? (
         <AdminCandidateReviewPage
           candidateId={candidateId}
