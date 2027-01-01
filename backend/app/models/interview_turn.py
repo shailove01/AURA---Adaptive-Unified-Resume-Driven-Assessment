@@ -4,6 +4,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Integer,
+    JSON,
     String,
     Text,
     UniqueConstraint,
@@ -31,6 +32,9 @@ class InterviewTurn(Base):
     sequence_number = Column(Integer, nullable=False)
 
     question_text = Column(Text, nullable=False)
+    answer_options = Column(JSON, nullable=True)
+    correct_answer = Column(String(500), nullable=True)
+    answer_explanation = Column(Text, nullable=True)
     candidate_answer = Column(Text, nullable=True)
     score = Column(Integer, nullable=True)
     relevance_score = Column(Integer, nullable=True)

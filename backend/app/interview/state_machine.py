@@ -29,7 +29,7 @@ CODING_CHALLENGE_COUNT = 3
 
 
 def get_expected_next_stage(
-    interview, *, coding_turns_completed: int = 0
+    interview, *, coding_turns_completed: int = 0, practice_turns_completed: int = 0
 ) -> InterviewStage:
     if interview.status in BLOCKED_STATUSES:
         raise InvalidStageTransition(
@@ -37,6 +37,38 @@ def get_expected_next_stage(
         )
 
     current_stage = InterviewStage(interview.current_stage)
+
+    if getattr(interview, "section_type", "TECHNICAL") == "COMBINED":
+        if current_stage == InterviewStage.SETUP:
+            return InterviewStage.APTITUDE
+        if current_stage == InterviewStage.APTITUDE:
+            return InterviewStage.APTITUDE if practice_turns_completed < 5 else InterviewStage.REASONING
+        if current_stage == InterviewStage.REASONING:
+            return InterviewStage.REASONING if practice_turns_completed < 5 else InterviewStage.DEVICE_CHECK
+        if current_stage == InterviewStage.CODING:
+            return InterviewStage.CODING if coding_turns_completed < CODING_CHALLENGE_COUNT else InterviewStage.HR
+        if current_stage == InterviewStage.HR:
+            return InterviewStage.HR if practice_turns_completed < 5 else InterviewStage.CLOSING
+
+    if current_stage == InterviewStage.SETUP:
+        first_section_stage = {
+            "APTITUDE": InterviewStage.APTITUDE,
+            "REASONING": InterviewStage.REASONING,
+            "HR": InterviewStage.HR,
+        }.get(getattr(interview, "section_type", "TECHNICAL"))
+        if first_section_stage is not None:
+            return first_section_stage
+
+    if current_stage in {
+        InterviewStage.APTITUDE,
+        InterviewStage.REASONING,
+        InterviewStage.HR,
+    }:
+        return (
+            current_stage
+            if practice_turns_completed < 5
+            else InterviewStage.CLOSING
+        )
 
     if getattr(interview, "interview_mode", "STANDARD") == "CODING":
         if current_stage == InterviewStage.SETUP:
@@ -62,9 +94,12 @@ def validate_stage_transition(
     next_stage: InterviewStage,
     *,
     coding_turns_completed: int = 0,
+    practice_turns_completed: int = 0,
 ) -> None:
     expected_stage = get_expected_next_stage(
-        interview, coding_turns_completed=coding_turns_completed
+        interview,
+        coding_turns_completed=coding_turns_completed,
+        practice_turns_completed=practice_turns_completed,
     )
 
     if next_stage != expected_stage:

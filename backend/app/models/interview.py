@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import Boolean, Column, DateTime, String, ForeignKey, func
+from sqlalchemy import Boolean, Column, DateTime, Integer, String, ForeignKey, func
 from sqlalchemy.dialects.postgresql import UUID
 
 from app.core.database import Base
@@ -46,6 +46,11 @@ class Interview(Base):
     interview_mode = Column(
         String(20), nullable=False, default="STANDARD", server_default="STANDARD"
     )
+    section_type = Column(
+        String(24), nullable=False, default="TECHNICAL", server_default="TECHNICAL"
+    )
+    time_limit_seconds = Column(Integer, nullable=True)
+    deadline_at = Column(DateTime(timezone=True), nullable=True)
     current_stage = Column(
         String(30),
         nullable=False,

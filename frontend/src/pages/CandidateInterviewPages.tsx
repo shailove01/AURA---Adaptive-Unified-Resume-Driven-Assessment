@@ -36,37 +36,13 @@ function preferredEnglishVoice(voices: SpeechSynthesisVoice[], language: string)
 
 type CodingLanguage = 'python' | 'javascript'
 
-export type CandidateFluencyEstimate = {
-  score: number
-  wordsPerMinute: number
-  fillerWords: number
-  wordCount: number
-}
-
-function estimateSpeakingFluency(transcript: string, durationMs: number): CandidateFluencyEstimate | null {
-  const words = transcript.match(/[\p{L}\p{N}']+/gu) ?? []
-  if (words.length < 25 || durationMs < 15_000) return null
-
-  const normalized = transcript.toLowerCase()
-  const fillerWords = (normalized.match(/\b(um|uh|erm|er|hmm)\b/g) ?? []).length
-  const wordsPerMinute = Math.round(words.length / (durationMs / 60_000))
-  const pacePenalty = wordsPerMinute < 100
-    ? (100 - wordsPerMinute) * 0.55
-    : wordsPerMinute > 165
-      ? (wordsPerMinute - 165) * 0.45
-      : 0
-  const fillerPenalty = Math.min(24, (fillerWords / words.length) * 100 * 3)
-  const score = Math.max(0, Math.min(100, Math.round(100 - pacePenalty - fillerPenalty)))
-
-  return { score, wordsPerMinute, fillerWords, wordCount: words.length }
-}
-
 type CandidateQuestionPageProps = {
   question: string
   stage: string
   codingLanguage: CodingLanguage
   sourceCode: string
   answeredText: string
+  answerOptions: string[] | null
   savingAnswer: boolean
   answerEvaluated: boolean
   isRunningCode: boolean
@@ -76,7 +52,6 @@ type CandidateQuestionPageProps = {
   onCodingLanguageChange: (language: CodingLanguage) => void
   onSourceCodeChange: (code: string) => void
   onAnswerChange: (answer: string) => void
-  onFluencyEstimateChange: (estimate: CandidateFluencyEstimate | null) => void
   onRetryEvaluation: () => void
   onCheckCodeResult: () => void
   onRunCode: () => void
@@ -93,7 +68,6 @@ type CandidateFeedbackPageProps = {
   isGenerating: boolean
   onComplete: () => void
   onContinue: () => void
-  fluencyEstimate: CandidateFluencyEstimate | null
   evaluation: {
     score: number
     feedback: string
@@ -109,6 +83,7 @@ export function CandidateQuestionPage({
   codingLanguage,
   sourceCode,
   answeredText,
+  answerOptions,
   savingAnswer,
   answerEvaluated,
   isRunningCode,
@@ -118,7 +93,6 @@ export function CandidateQuestionPage({
   onCodingLanguageChange,
   onSourceCodeChange,
   onAnswerChange,
-  onFluencyEstimateChange,
   onRetryEvaluation,
   onCheckCodeResult,
   onRunCode,
@@ -137,7 +111,6 @@ export function CandidateQuestionPage({
   const recognitionRef = useRef<VoiceRecognition | null>(null)
   const questionUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null)
   const voiceBaseTextRef = useRef('')
-  const spokenSegmentsRef = useRef<Array<{ transcript: string; durationMs: number }>>([])
   const englishSpeechVoices = availableSpeechVoices.filter((voice) => voice.lang.toLowerCase().startsWith('en-'))
   const selectedSpeechVoice = englishSpeechVoices.find((voice) => voice.voiceURI === selectedSpeechVoiceURI)
     ?? preferredEnglishVoice(englishSpeechVoices, voiceLanguage)
@@ -168,9 +141,7 @@ export function CandidateQuestionPage({
     activeRecognition?.abort()
     window.speechSynthesis?.cancel()
     questionUtteranceRef.current = null
-    spokenSegmentsRef.current = []
-    onFluencyEstimateChange(null)
-  }, [question, stage, onFluencyEstimateChange])
+  }, [question, stage])
 
   function setVoiceStatus(text: string) {
     setVoiceMessage({ scope: voiceScope, text })
@@ -246,7 +217,6 @@ export function CandidateQuestionPage({
       recognition.continuous = true
       recognition.interimResults = true
       let latestTranscript = ''
-      const startedAt = Date.now()
       voiceBaseTextRef.current = answeredText.trim()
         ? `${answeredText.trim()}\n`
         : ''
@@ -257,13 +227,6 @@ export function CandidateQuestionPage({
           .replace(/\s+/g, ' ')
           .trim()
         onAnswerChange(`${voiceBaseTextRef.current}${latestTranscript}`.slice(0, 20_000))
-        const previousSpeech = spokenSegmentsRef.current
-        const combinedTranscript = [...previousSpeech.map((segment) => segment.transcript), latestTranscript]
-          .filter(Boolean)
-          .join(' ')
-        const combinedDuration = previousSpeech.reduce((total, segment) => total + segment.durationMs, 0)
-          + (Date.now() - startedAt)
-        onFluencyEstimateChange(estimateSpeakingFluency(combinedTranscript, combinedDuration))
       }
       recognition.onerror = (event) => {
         const message = event.error === 'not-allowed' || event.error === 'service-not-allowed'
@@ -278,23 +241,6 @@ export function CandidateQuestionPage({
         if (recognitionRef.current === recognition) {
           recognitionRef.current = null
           setListeningScope('')
-          if (latestTranscript.trim()) {
-            const durationMs = Math.max(0, Date.now() - startedAt)
-            spokenSegmentsRef.current = [
-              ...spokenSegmentsRef.current,
-              { transcript: latestTranscript, durationMs },
-            ]
-            const combinedTranscript = spokenSegmentsRef.current
-              .map((segment) => segment.transcript)
-              .join(' ')
-            const combinedDuration = spokenSegmentsRef.current
-              .reduce((total, segment) => total + segment.durationMs, 0)
-            const estimate = estimateSpeakingFluency(combinedTranscript, combinedDuration)
-            onFluencyEstimateChange(estimate)
-            if (!estimate) {
-              setVoiceStatus('Speak at least 25 words over 15 seconds to see the optional fluency practice estimate.')
-            }
-          }
         }
       }
       recognitionRef.current = recognition
@@ -388,6 +334,29 @@ export function CandidateQuestionPage({
             </button>
           )}
         </div>
+      ) : answerOptions?.length ? (
+        <div className="answer-field">
+          <fieldset className="multiple-choice-options" disabled={savingAnswer || answerEvaluated}>
+            <legend>Choose one answer</legend>
+            {answerOptions.map((option, index) => (
+              <label className="multiple-choice-option" key={`${index}-${option}`}>
+                <input
+                  type="radio"
+                  name="candidate-answer-option"
+                  value={option}
+                  checked={answeredText === option}
+                  onChange={() => onAnswerChange(option)}
+                />
+                <span>{option}</span>
+              </label>
+            ))}
+          </fieldset>
+          {!answerEvaluated && (
+            <button type="button" className="primary-button" onClick={onSubmitAnswer} disabled={savingAnswer || !answeredText.trim()}>
+              {savingAnswer ? 'Saving...' : 'Submit answer'}
+            </button>
+          )}
+        </div>
       ) : (
         <div className="answer-field">
           <section className={`voice-practice${isListening ? ' is-listening' : ''}`} aria-labelledby="voice-practice-heading">
@@ -476,17 +445,12 @@ export function CandidateQuestionPage({
             <p className="voice-privacy-note">
               Your browser may process speech to create the transcript. AURA does not record or save audio; review and edit the text before submitting.
             </p>
-            <p className="voice-privacy-note">
-              The optional fluency practice estimate needs at least 25 spoken words and 15 seconds. It uses pace and filler words only.
-            </p>
           </section>
           <label htmlFor="candidate-answer">Your answer</label>
           <textarea
             id="candidate-answer"
             value={answeredText}
             onChange={(event: ChangeEvent<HTMLTextAreaElement>) => {
-              spokenSegmentsRef.current = []
-              onFluencyEstimateChange(null)
               onAnswerChange(event.currentTarget.value)
             }}
             rows={6}
@@ -496,7 +460,7 @@ export function CandidateQuestionPage({
           />
           {isListening && <p className="voice-live-caption" role="status">Listening. Your transcript appears in the answer box as you speak.</p>}
           {voiceStatus.startsWith('Transcript ready') && !isListening && !answeredText.trim() && (
-            <p className="fluency-estimate-note" role="status">No transcript was captured. Try speaking again or type your answer.</p>
+            <p className="voice-transcript-note" role="status">No transcript was captured. Try speaking again or type your answer.</p>
           )}
           {!answerEvaluated && (
             <button
@@ -534,7 +498,6 @@ export function CandidateFeedbackPage({
   isClosing,
   isCompleting,
   isGenerating,
-  fluencyEstimate,
   evaluation,
   onComplete,
   onContinue,
@@ -575,20 +538,6 @@ export function CandidateFeedbackPage({
             )}
           <p>{evaluation.feedback}</p>
           <small>Practice guidance based on answer content only. It does not assess accent or fluency and is not a hiring decision.</small>
-        </section>
-      )}
-      {fluencyEstimate && (
-        <section className="fluency-estimate" aria-labelledby="fluency-estimate-heading">
-          <div className="fluency-estimate-score">
-            <span id="fluency-estimate-heading">English speaking fluency estimate</span>
-            <strong>{fluencyEstimate.score}<small>/100</small></strong>
-          </div>
-          <p>
-            {fluencyEstimate.wordsPerMinute} words per minute · {fluencyEstimate.fillerWords} filler words · {fluencyEstimate.wordCount} words analyzed
-          </p>
-          <small>
-            A private practice estimate from your transcript and speaking time. It does not assess accent or pronunciation and is not part of your interview score.
-          </small>
         </section>
       )}
       {isClosing ? (

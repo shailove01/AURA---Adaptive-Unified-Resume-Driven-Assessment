@@ -4,6 +4,7 @@ from app.models.interview import Interview
 from app.interview.enums import InterviewStage, InterviewStatus
 from app.interview.state_machine import (validate_lifecycle_transition,validate_stage_transition,)
 from app.interview.question_generator import(generate_interview_question, GeminiGenerationError)
+from app.interview.practice_questions import get_practice_question
 from app.interview.answer_evaluator import evaluate_interview_answer
 from uuid import UUID
 from app.interview.state_machine import (InvalidStageTransition,validate_lifecycle_transition,
@@ -12,7 +13,7 @@ from app.models.interview_turn import InterviewTurn
 from app.models.coding_submission import CodingSubmission
 from app.schemas.coding_submission import CodingSubmissionCreate
 from app.schemas.interview import InterviewCreate, InterviewTurnCreate,InterviewAnswerCreate, InterviewTurnEvaluationCreate
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from app.interview.judge0_client import (
     Judge0ConfigurationError,
     Judge0RequestError,
@@ -40,20 +41,28 @@ def create_interview(
     college_id: UUID,
 ):
     normalized_role = data.role.strip().casefold()
-    coding_required = (
-        data.interview_mode == "CODING"
-        if data.interview_mode is not None
-        else normalized_role in CODING_ROLES
-    )
-    interview_mode = (
-        data.interview_mode.value
-        if data.interview_mode
-        else "CODING" if coding_required else "STANDARD"
-    )
+    if data.section_type is not None:
+        section_type = data.section_type.value
+        coding_required = section_type in {"DSA", "COMBINED"}
+        interview_mode = "CODING" if section_type == "DSA" else "STANDARD"
+    else:
+        coding_required = (
+            data.interview_mode == "CODING"
+            if data.interview_mode is not None
+            else normalized_role in CODING_ROLES
+        )
+        interview_mode = (
+            data.interview_mode.value
+            if data.interview_mode
+            else "CODING" if coding_required else "STANDARD"
+        )
+        section_type = "DSA" if interview_mode == "CODING" else "TECHNICAL"
     interview = Interview(user_id=user_id, college_id=college_id, role=data.role.strip(),
                           difficulty = data.difficulty.value,
                           coding_required=coding_required,
-                          interview_mode=interview_mode)
+                          interview_mode=interview_mode,
+                          section_type=section_type,
+                          time_limit_seconds=data.time_limit_seconds)
 
     db.add(interview)
     db.commit()
@@ -79,9 +88,29 @@ def advance_interview_stage(
         )
         .count()
     )
-    validate_stage_transition(
-        interview, next_stage, coding_turns_completed=coding_turns_completed
+    practice_turns_completed = (
+        db.query(InterviewTurn)
+        .filter(
+            InterviewTurn.interview_id == interview_id,
+            InterviewTurn.stage == interview.current_stage,
+            InterviewTurn.score.isnot(None),
+        )
+        .count()
     )
+    validate_stage_transition(
+        interview,
+        next_stage,
+        coding_turns_completed=coding_turns_completed,
+        practice_turns_completed=practice_turns_completed,
+    )
+    if (
+        interview.current_stage == InterviewStage.SETUP.value
+        and interview.time_limit_seconds is not None
+        and interview.deadline_at is None
+    ):
+        interview.deadline_at = datetime.now(timezone.utc) + timedelta(
+            seconds=interview.time_limit_seconds
+        )
     interview.current_stage = next_stage.value
 
     if next_stage == InterviewStage.COMPLETED:
@@ -100,9 +129,27 @@ def complete_interview(db: Session, interview_id: UUID):
     if interview is None:
         return None
 
-    if interview.status != InterviewStatus.IN_PROGRESS.value:
+    if interview.status not in {
+        InterviewStatus.IN_PROGRESS.value,
+        InterviewStatus.PAUSED.value,
+    }:
         raise InvalidStageTransition(
-            "Only an in-progress interview can be completed"
+            "Only an active or paused interview can be completed"
+        )
+
+    if (
+        interview.deadline_at is not None
+        and datetime.now(timezone.utc) >= interview.deadline_at
+    ):
+        interview.status = InterviewStatus.COMPLETED.value
+        interview.current_stage = InterviewStage.COMPLETED.value
+        db.commit()
+        db.refresh(interview)
+        return interview
+
+    if interview.status == InterviewStatus.PAUSED.value:
+        raise InvalidStageTransition(
+            "Resume the interview before completing it"
         )
 
     turns = (
@@ -142,12 +189,44 @@ def change_interview_status(
     if interview is None:
         return None
 
+    if (
+        target_status == InterviewStatus.IN_PROGRESS
+        and interview.deadline_at is not None
+        and datetime.now(timezone.utc) >= interview.deadline_at
+    ):
+        interview.status = InterviewStatus.COMPLETED.value
+        interview.current_stage = InterviewStage.COMPLETED.value
+        db.commit()
+        db.refresh(interview)
+        return interview
+
     validate_lifecycle_transition(interview, target_status)
     interview.status = target_status.value
     db.commit()
     db.refresh(interview)
 
     return interview
+
+
+def _expire_due_interviews(db: Session, user_id: UUID | None = None) -> None:
+    query = db.query(Interview).filter(
+        Interview.status.in_(
+            [InterviewStatus.IN_PROGRESS.value, InterviewStatus.PAUSED.value]
+        ),
+        Interview.deadline_at.isnot(None),
+        Interview.deadline_at <= datetime.now(timezone.utc),
+    )
+    if user_id is not None:
+        query = query.filter(Interview.user_id == user_id)
+
+    expired = query.all()
+    if not expired:
+        return
+
+    for interview in expired:
+        interview.status = InterviewStatus.COMPLETED.value
+        interview.current_stage = InterviewStage.COMPLETED.value
+    db.commit()
 
 
 def create_interview_turn(
@@ -351,13 +430,31 @@ def generate_ai_interview_turn(
     if last_turn is not None and last_turn.candidate_answer is None:
         raise InvalidStageTransition("Answer the previous question before generating a new one")
 
-    previous_questions = [
-        turn.question_text
-        for turn in db.query(InterviewTurn)
+    previous_turns = (
+        db.query(InterviewTurn)
         .filter(InterviewTurn.interview_id == interview_id)
         .order_by(InterviewTurn.sequence_number.asc())
         .all()
-    ]
+    )
+    previous_questions = [turn.question_text for turn in previous_turns]
+
+    practice_section = interview.current_stage if interview.section_type == "COMBINED" else interview.section_type
+    if practice_section in {"APTITUDE", "REASONING"}:
+        question = get_practice_question(
+            practice_section,
+            sum(1 for turn in previous_turns if turn.stage == practice_section) + 1,
+        )
+        created_turn = create_interview_turn(
+            db=db,
+            interview_id=interview_id,
+            data=InterviewTurnCreate(question_text=question.question),
+        )
+        created_turn.answer_options = list(question.options)
+        created_turn.correct_answer = question.answer
+        created_turn.answer_explanation = question.explanation
+        db.commit()
+        db.refresh(created_turn)
+        return created_turn
 
     plan = get_adaptive_question_plan(db=db, interview_id=interview_id)
 
@@ -400,6 +497,23 @@ def evaluate_ai_interview_turn(
     if turn.score is not None:
         raise InvalidStageTransition("This answer has already been evaluated")
 
+    if turn.correct_answer is not None:
+        is_correct = (
+            turn.candidate_answer.strip().casefold()
+            == turn.correct_answer.casefold()
+        )
+        turn.score = 10 if is_correct else 0
+        turn.feedback = (
+            f"Correct. {turn.answer_explanation}"
+            if is_correct
+            else f"Not quite. The correct answer is {turn.correct_answer}. "
+            f"{turn.answer_explanation}"
+        )
+        turn.evaluated_at = datetime.now(timezone.utc)
+        db.commit()
+        db.refresh(turn)
+        return turn
+
     evaluation = evaluate_interview_answer(
         role=interview.role,
         stage=turn.stage,
@@ -422,6 +536,7 @@ def evaluate_ai_interview_turn(
 def user_interview_list(
         db : Session,
         user_id : UUID )-> list[Interview]:
+    _expire_due_interviews(db, user_id)
     return (
         db.query(Interview)
         .filter(Interview.user_id == user_id)
@@ -430,6 +545,7 @@ def user_interview_list(
 
 def get_candidate_dashboard(db : Session,
                             user_id : UUID) -> dict :
+    _expire_due_interviews(db, user_id)
     total_interviews = (
         db.query(func.count(Interview.id)).filter(Interview.user_id == user_id)
         .scalar())

@@ -24,6 +24,7 @@ type SavedInterview = {
   id: string
   role: string
   difficulty: string
+  section_type?: 'APTITUDE' | 'REASONING' | 'DSA' | 'TECHNICAL' | 'HR' | 'COMBINED'
   status: 'CREATED' | 'IN_PROGRESS' | 'PAUSED' | 'COMPLETED' | 'CANCELLED'
   created_at: string
 }
@@ -234,7 +235,20 @@ export function CandidateDashboardPage({
                         {interview.status === 'PAUSED' ? 'Paused' : 'In progress'}
                       </span>
                       <h3>{interview.role}</h3>
-                      <p>{interview.difficulty.toLowerCase()} practice</p>
+                      <p>
+                        {interview.section_type === 'DSA'
+                          ? 'DSA'
+                          : interview.section_type === 'APTITUDE'
+                            ? 'Aptitude'
+                            : interview.section_type === 'REASONING'
+                              ? 'Reasoning'
+                              : interview.section_type === 'HR'
+                                ? 'HR'
+                                : interview.section_type === 'COMBINED'
+                                  ? 'Combined assessment'
+                                : 'Technical / resume'}
+                        {' · '}{interview.difficulty.toLowerCase()} difficulty
+                      </p>
                       <p className="saved-practice-created-at">Created {formatCreatedAt(interview.created_at)}</p>
                     </div>
                     <div className="saved-practice-actions">

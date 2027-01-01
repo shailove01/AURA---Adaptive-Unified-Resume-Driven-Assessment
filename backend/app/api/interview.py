@@ -99,6 +99,9 @@ async def create_interview_endpoint(
         "status" : created_interview.status,
         "coding_required" : created_interview.coding_required,
         "interview_mode": created_interview.interview_mode,
+        "section_type": created_interview.section_type,
+        "time_limit_seconds": created_interview.time_limit_seconds,
+        "deadline_at": created_interview.deadline_at,
         "current_stage" : created_interview.current_stage,
         "created_at": created_interview.created_at,
 
@@ -119,6 +122,9 @@ def list_my_interviews_endpoint(db : Session = Depends(get_db),
             "status" : interview.status,
             "coding_required": interview.coding_required,
             "interview_mode": interview.interview_mode,
+            "section_type": interview.section_type,
+            "time_limit_seconds": interview.time_limit_seconds,
+            "deadline_at": interview.deadline_at,
             "current_stage": interview.current_stage,
             "created_at": interview.created_at,
         }
@@ -223,7 +229,8 @@ def update_interview_stage(
         "message": "Interview stage updated successfully",
         "id": str(interview.id),
         "status": interview.status,
-        "current_stage": interview.current_stage
+        "current_stage": interview.current_stage,
+        "deadline_at": interview.deadline_at,
     }
 
 
@@ -289,7 +296,8 @@ def pause_interview(
         "message": "Interview paused successfully",
         "id": str(interview.id),
         "status": interview.status,
-        "current_stage": interview.current_stage
+        "current_stage": interview.current_stage,
+        "deadline_at": interview.deadline_at,
     }
 
 @router.post("/interviews/{interview_id}/resume",
@@ -317,7 +325,8 @@ def resume_interview(interview_id: UUID,
         "message" : "Interview Resumed Successfully.",
         "id" : str(interview_id),
         "status" : interview.status,
-        "current_stage" : interview.current_stage
+        "current_stage" : interview.current_stage,
+        "deadline_at": interview.deadline_at,
     }
 
 
@@ -350,7 +359,8 @@ def cancel_interview(interview_id : UUID,
         "message": "Interview Cancelled Successfully",
         "id": str(interview_id),
         "status": interview.status,
-        "current_stage": interview.current_stage
+        "current_stage": interview.current_stage,
+        "deadline_at": interview.deadline_at,
     }
 @router.post(
     "/interviews/{interview_id}/turns",
@@ -386,6 +396,7 @@ def create_interview_turn_endpoint(
         "stage": turn.stage,
         "sequence_number": turn.sequence_number,
         "question_text": turn.question_text,
+        "answer_options": turn.answer_options,
         "candidate_answer": turn.candidate_answer,
         "created_at": turn.created_at,
     }
@@ -426,6 +437,7 @@ def submit_interview_answer_endpoint(
         "stage": turn.stage,
         "sequence_number": turn.sequence_number,
         "question_text": turn.question_text,
+        "answer_options": turn.answer_options,
         "candidate_answer": turn.candidate_answer,
         "created_at": turn.created_at,
     }
@@ -457,6 +469,7 @@ def get_interview_turns(
             "stage": turn.stage,
             "sequence_number": turn.sequence_number,
             "question_text": turn.question_text,
+            "answer_options": turn.answer_options,
             "candidate_answer": turn.candidate_answer,
             "created_at": turn.created_at,
             "score": turn.score,
@@ -649,6 +662,7 @@ def generate_ai_question_endpoint(
     "stage": turn.stage,
     "sequence_number": turn.sequence_number,
     "question_text": turn.question_text,
+    "answer_options": turn.answer_options,
     "candidate_answer": turn.candidate_answer,
     "created_at": turn.created_at}
 

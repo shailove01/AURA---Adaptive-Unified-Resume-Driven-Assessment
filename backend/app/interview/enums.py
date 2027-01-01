@@ -11,6 +11,15 @@ class InterviewStatus(str, Enum):
     FAILED = "FAILED"
 
 
+class PracticeSectionType(str, Enum):
+    APTITUDE = "APTITUDE"
+    REASONING = "REASONING"
+    DSA = "DSA"
+    TECHNICAL = "TECHNICAL"
+    HR = "HR"
+    COMBINED = "COMBINED"
+
+
 class InterviewStage(str, Enum):
     SETUP = "SETUP"
     DEVICE_CHECK = "DEVICE_CHECK"
@@ -18,6 +27,9 @@ class InterviewStage(str, Enum):
     RESUME_DISCUSSION = "RESUME_DISCUSSION"
     TECHNICAL = "TECHNICAL"
     CODING = "CODING"
+    APTITUDE = "APTITUDE"
+    REASONING = "REASONING"
+    HR = "HR"
     CODING_EVALUATION = "CODING_EVALUATION"
     CODE_DISCUSSION = "CODE_DISCUSSION"
     CLOSING = "CLOSING"

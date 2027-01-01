@@ -488,6 +488,33 @@ main {
   }
 }
 
+.multiple-choice-options {
+  display: grid;
+  gap: 10px;
+  border: 0;
+  margin: 0 0 18px;
+  padding: 0;
+}
+
+.multiple-choice-options legend {
+  margin-bottom: 10px;
+  font-weight: 650;
+}
+
+.multiple-choice-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-color, #d9dfe7);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.multiple-choice-option input { margin-top: 4px; }
+.multiple-choice-option:has(input:checked) { border-color: var(--accent-color, #3659c9); }
+.multiple-choice-options:disabled .multiple-choice-option { cursor: default; }
+
 /* Route-based desktop flow */
 .workflow-progress,
 .candidate-page-nav {
@@ -2418,54 +2445,11 @@ main {
   font-weight: 650;
 }
 
-.fluency-estimate-note {
+.voice-transcript-note {
   margin: 8px 0 0;
   color: var(--text);
   font-size: 0.82rem;
   line-height: 1.45;
-}
-
-.fluency-estimate {
-  display: grid;
-  gap: 10px;
-  margin: 20px 0 24px;
-  padding: 18px 20px;
-  border: 1px solid color-mix(in srgb, var(--brand) 35%, var(--border));
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--brand) 6%, var(--bg));
-}
-
-.fluency-estimate-score {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  color: var(--text-h);
-  font-weight: 700;
-}
-
-.fluency-estimate-score strong {
-  color: var(--brand);
-  font-size: 1.8rem;
-  line-height: 1;
-  white-space: nowrap;
-}
-
-.fluency-estimate-score strong small {
-  margin-left: 2px;
-  font-size: 0.9rem;
-  font-weight: 600;
-}
-
-.fluency-estimate p,
-.fluency-estimate > small {
-  margin: 0;
-  color: var(--text);
-  line-height: 1.5;
-}
-
-.fluency-estimate > small {
-  font-size: 0.78rem;
 }
 
 @keyframes voice-orb-pulse {
@@ -3405,6 +3389,24 @@ body {
 .header-pause-button {
   min-height: 44px;
   margin: 0;
+}
+
+.interview-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.practice-countdown {
+  min-width: 62px;
+  color: var(--text-h);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  text-align: center;
+}
+
+.practice-countdown.is-urgent {
+  color: var(--danger, #b42318);
 }
 
 .app-brand {

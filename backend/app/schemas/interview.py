@@ -1,6 +1,6 @@
 from enum import Enum
 from pydantic import BaseModel , Field, field_validator
-from app.interview.enums import InterviewStage
+from app.interview.enums import InterviewStage, PracticeSectionType
 from datetime import datetime
 from typing import Optional
 
@@ -20,6 +20,8 @@ class InterviewCreate(BaseModel):
     role: str = Field(min_length=1, max_length=120)
     difficulty : Difficulty
     interview_mode: Optional[InterviewMode] = None
+    section_type: Optional[PracticeSectionType] = None
+    time_limit_seconds: int | None = Field(default=None, ge=60, le=14_400)
     # None preserves the legacy role-based selection for older desktop clients.
 
     @field_validator("role")
@@ -39,6 +41,9 @@ class InterviewResponse(BaseModel):
     status : str
     coding_required : bool
     interview_mode: InterviewMode = InterviewMode.STANDARD
+    section_type: PracticeSectionType = PracticeSectionType.TECHNICAL
+    time_limit_seconds: int | None = None
+    deadline_at: datetime | None = None
     current_stage : InterviewStage
     created_at: datetime
 
@@ -52,6 +57,7 @@ class InterviewStageResponse(BaseModel):
     id : str
     status :  str
     current_stage : InterviewStage
+    deadline_at: datetime | None = None
 
 
 class InterviewLifecycleResponse(BaseModel):
@@ -59,6 +65,7 @@ class InterviewLifecycleResponse(BaseModel):
     id: str
     status: str
     current_stage: InterviewStage
+    deadline_at: datetime | None = None
 
 
 class InterviewTurnCreate(BaseModel):
@@ -80,6 +87,7 @@ class InterviewTurnResponse(BaseModel):
     stage : InterviewStage
     sequence_number : int
     question_text : str
+    answer_options: list[str] | None = None
     candidate_answer : Optional[str]
     created_at : datetime
     score: int | None = None
@@ -135,9 +143,9 @@ class InterviewAIEvaluationResponse(BaseModel):
     interview_id: str
     message: str
     score: int = Field(ge=0, le=10)
-    relevance_score: int = Field(ge=0, le=10)
-    evidence_score: int = Field(ge=0, le=10)
-    completeness_score: int = Field(ge=0, le=10)
+    relevance_score: int | None = Field(default=None, ge=0, le=10)
+    evidence_score: int | None = Field(default=None, ge=0, le=10)
+    completeness_score: int | None = Field(default=None, ge=0, le=10)
     feedback: str = Field(min_length=1, max_length=5_000)
     evaluated_at: datetime
 
@@ -181,6 +189,9 @@ class InterviewListItemResponse(BaseModel):
     status : str
     coding_required : bool
     interview_mode: InterviewMode = InterviewMode.STANDARD
+    section_type: PracticeSectionType = PracticeSectionType.TECHNICAL
+    time_limit_seconds: int | None = None
+    deadline_at: datetime | None = None
     current_stage : InterviewStage
     created_at: datetime
 

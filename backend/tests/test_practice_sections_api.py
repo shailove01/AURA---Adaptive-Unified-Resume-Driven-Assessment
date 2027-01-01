@@ -1,0 +1,152 @@
+def register_and_login(client, email: str) -> dict:
+    password = "SecurePass123!"
+    registration = client.post(
+        "/api/v1/auth/register",
+        json={
+            "full_name": "Practice Candidate",
+            "email": email,
+            "password": password,
+        },
+    )
+    assert registration.status_code == 201
+
+    login = client.post(
+        "/api/v1/auth/login",
+        json={"email": email, "password": password},
+    )
+    assert login.status_code == 200
+    return {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+
+def test_explicit_dsa_section_selects_coding_flow_and_is_listed(client):
+    headers = register_and_login(client, "dsa-section@example.com")
+
+    created = client.post(
+        "/api/v1/interviews",
+        headers=headers,
+        json={
+            "role": "Software Engineer",
+            "difficulty": "INTERMEDIATE",
+            "section_type": "DSA",
+        },
+    )
+
+    assert created.status_code == 200
+    assert created.json()["section_type"] == "DSA"
+    assert created.json()["interview_mode"] == "CODING"
+    assert created.json()["coding_required"] is True
+
+    listed = client.get("/api/v1/interviews", headers=headers)
+    assert listed.status_code == 200
+    assert listed.json()[0]["section_type"] == "DSA"
+
+
+def test_legacy_standard_interview_is_classified_as_technical(client):
+    headers = register_and_login(client, "technical-section@example.com")
+
+    created = client.post(
+        "/api/v1/interviews",
+        headers=headers,
+        json={
+            "role": "Product Manager",
+            "difficulty": "INTERMEDIATE",
+            "interview_mode": "STANDARD",
+        },
+    )
+
+    assert created.status_code == 200
+    assert created.json()["section_type"] == "TECHNICAL"
+    assert created.json()["interview_mode"] == "STANDARD"
+
+
+def test_timed_interview_gets_server_deadline_when_started(client):
+    headers = register_and_login(client, "timed-section@example.com")
+
+    created = client.post(
+        "/api/v1/interviews",
+        headers=headers,
+        json={
+            "role": "Backend Developer",
+            "difficulty": "INTERMEDIATE",
+            "section_type": "TECHNICAL",
+            "time_limit_seconds": 900,
+        },
+    )
+
+    assert created.status_code == 200
+    assert created.json()["time_limit_seconds"] == 900
+    assert created.json()["deadline_at"] is None
+
+    started = client.patch(
+        f"/api/v1/interviews/{created.json()['id']}/stage",
+        headers=headers,
+        json={"next_stage": "DEVICE_CHECK"},
+    )
+
+    assert started.status_code == 200
+    assert started.json()["deadline_at"] is not None
+
+
+def test_aptitude_questions_return_options_and_deterministic_feedback(client):
+    headers = register_and_login(client, "aptitude-section@example.com")
+    created = client.post(
+        "/api/v1/interviews",
+        headers=headers,
+        json={"role": "Graduate Trainee", "difficulty": "BEGINNER", "section_type": "APTITUDE"},
+    )
+    assert created.status_code == 200
+    interview_id = created.json()["id"]
+
+    started = client.patch(
+        f"/api/v1/interviews/{interview_id}/stage",
+        headers=headers,
+        json={"next_stage": "APTITUDE"},
+    )
+    assert started.status_code == 200
+
+    generated = client.post(
+        f"/api/v1/interviews/{interview_id}/generate-question",
+        headers=headers,
+    )
+    assert generated.status_code == 200
+    question = generated.json()
+    assert question["stage"] == "APTITUDE"
+    assert len(question["answer_options"]) == 4
+
+    submitted = client.patch(
+        f"/api/v1/interviews/{interview_id}/turns/{question['id']}/answer",
+        headers=headers,
+        json={"candidate_answer": question["answer_options"][0]},
+    )
+    assert submitted.status_code == 200
+
+    evaluated = client.post(
+        f"/api/v1/interviews/{interview_id}/turns/{question['id']}/evaluate-ai",
+        headers=headers,
+    )
+    assert evaluated.status_code == 200
+    assert evaluated.json()["score"] in {0, 10}
+    assert evaluated.json()["relevance_score"] is None
+
+
+def test_combined_assessment_starts_with_aptitude_and_is_listed(client):
+    headers = register_and_login(client, "combined-section@example.com")
+    created = client.post(
+        "/api/v1/interviews",
+        headers=headers,
+        json={"role": "Software Engineer", "difficulty": "INTERMEDIATE", "section_type": "COMBINED"},
+    )
+    assert created.status_code == 200
+    assert created.json()["section_type"] == "COMBINED"
+
+    started = client.patch(
+        f"/api/v1/interviews/{created.json()['id']}/stage",
+        headers=headers,
+        json={"next_stage": "APTITUDE"},
+    )
+    assert started.status_code == 200
+    assert started.json()["current_stage"] == "APTITUDE"
+
+    listed = client.get("/api/v1/interviews", headers=headers)
+    assert listed.status_code == 200
+    assert listed.json()[0]["section_type"] == "COMBINED"

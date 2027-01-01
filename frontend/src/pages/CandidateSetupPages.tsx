@@ -1,5 +1,7 @@
 import type { ChangeEvent } from 'react'
 
+export type PracticeSectionType = 'APTITUDE' | 'REASONING' | 'DSA' | 'TECHNICAL' | 'HR' | 'COMBINED'
+
 type CandidateResumePageProps = {
   resumeFile: File | null
   onFileChange: (file: File | undefined) => void
@@ -9,9 +11,11 @@ type CandidateResumePageProps = {
 type CandidateRolePageProps = {
   resumeText: string
   targetRole: string
-  codingMode: boolean
+  sectionType: PracticeSectionType
+  timeLimitMinutes: number | null
   onRoleChange: (role: string) => void
-  onCodingModeChange: (enabled: boolean) => void
+  onSectionTypeChange: (sectionType: PracticeSectionType) => void
+  onTimeLimitChange: (minutes: number | null) => void
   onChooseDifferentResume: () => void
   onCreateInterview: () => void
 }
@@ -55,9 +59,11 @@ export function CandidateResumePage({
 export function CandidateRolePage({
   resumeText,
   targetRole,
-  codingMode,
+  sectionType,
+  timeLimitMinutes,
   onRoleChange,
-  onCodingModeChange,
+  onSectionTypeChange,
+  onTimeLimitChange,
   onChooseDifferentResume,
   onCreateInterview,
 }: CandidateRolePageProps) {
@@ -88,33 +94,50 @@ export function CandidateRolePage({
         />
       </div>
 
-      <fieldset className="interview-mode-picker">
-        <legend>Practice mode</legend>
-        <label className={`interview-mode-option${!codingMode ? ' is-selected' : ''}`}>
-          <input
-            type="radio"
-            name="interview-mode"
-            checked={!codingMode}
-            onChange={() => onCodingModeChange(false)}
-          />
-          <span>
-            <strong>Standard interview</strong>
-            <small>Practice introductions, experience, and role-specific questions.</small>
-          </span>
-        </label>
-        <label className={`interview-mode-option${codingMode ? ' is-selected' : ''}`}>
-          <input
-            type="radio"
-            name="interview-mode"
-            checked={codingMode}
-            onChange={() => onCodingModeChange(true)}
-          />
-          <span>
-            <strong>Coding interview</strong>
-            <small>Solve a coding problem, run your solution, and get adaptive feedback.</small>
-          </span>
-        </label>
-      </fieldset>
+      <div className="resume-field">
+        <label htmlFor="practice-section">Practice section</label>
+        <select
+          id="practice-section"
+          value={sectionType}
+          onChange={(event) => onSectionTypeChange(event.currentTarget.value as PracticeSectionType)}
+        >
+          <option value="APTITUDE">Aptitude</option>
+          <option value="REASONING">Reasoning</option>
+          <option value="DSA">DSA</option>
+          <option value="TECHNICAL">Technical / Resume</option>
+          <option value="HR">HR</option>
+          <option value="COMBINED">Combined assessment</option>
+        </select>
+        <p className="field-help">
+          {sectionType === 'COMBINED'
+            ? 'A timed placement-style run through aptitude, reasoning, technical, DSA, and HR practice.'
+            : sectionType === 'APTITUDE' || sectionType === 'REASONING'
+            ? 'Timed multiple-choice practice with immediate answer explanations.'
+            : sectionType === 'DSA'
+              ? 'Solve coding problems, run your solution, and get feedback.'
+              : sectionType === 'HR'
+                ? 'Practice behavioral and workplace interview questions.'
+                : 'Practice introductions, experience, and role-specific questions.'}
+        </p>
+      </div>
+
+      <div className="resume-field">
+        <label htmlFor="practice-time-limit">Time limit</label>
+        <select
+          id="practice-time-limit"
+          value={timeLimitMinutes ?? ''}
+          onChange={(event) => onTimeLimitChange(
+            event.currentTarget.value ? Number(event.currentTarget.value) : null,
+          )}
+        >
+          <option value="">No time limit</option>
+          <option value="15">15 minutes</option>
+          <option value="30">30 minutes</option>
+          <option value="45">45 minutes</option>
+          <option value="60">60 minutes</option>
+        </select>
+        <p className="field-help">The countdown starts when you begin practice and keeps running if you leave.</p>
+      </div>
 
       <button
         type="button"

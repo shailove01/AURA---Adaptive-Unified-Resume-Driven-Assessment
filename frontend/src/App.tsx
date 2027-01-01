@@ -4,11 +4,11 @@ import {
   CandidateAlreadyAnsweredPage,
   CandidateFeedbackPage,
   CandidateQuestionPage,
-  type CandidateFluencyEstimate,
 } from './pages/CandidateInterviewPages'
 import {
   CandidateResumePage,
   CandidateRolePage,
+  type PracticeSectionType,
 } from './pages/CandidateSetupPages'
 import { CandidateDashboardPage } from './pages/CandidateDashboardPage'
 import { CandidateResumeInsightsPage } from './pages/CandidateResumeInsightsPage'
@@ -217,6 +217,9 @@ type InterviewStage =
   | 'RESUME_DISCUSSION'
   | 'TECHNICAL'
   | 'CODING'
+  | 'APTITUDE'
+  | 'REASONING'
+  | 'HR'
   | 'CODING_EVALUATION'
   | 'CODE_DISCUSSION'
   | 'CLOSING'
@@ -262,6 +265,9 @@ type CandidateInterview = {
   status: 'CREATED' | 'IN_PROGRESS' | 'PAUSED' | 'COMPLETED' | 'CANCELLED'
   coding_required: boolean
   interview_mode?: 'STANDARD' | 'CODING'
+  section_type?: PracticeSectionType
+  time_limit_seconds?: number | null
+  deadline_at?: string | null
   current_stage: InterviewStage
   created_at: string
 }
@@ -271,6 +277,7 @@ type InterviewTurn = {
   stage: InterviewStage
   sequence_number: number
   question_text: string
+  answer_options?: string[] | null
   candidate_answer: string | null
   score?: number | null
   relevance_score?: number | null
@@ -301,7 +308,22 @@ function getNextStage(
   codingRequired: boolean,
   codingMode: boolean,
   codingChallengesCompleted: number,
+  sectionType: PracticeSectionType,
+  practiceQuestionsCompleted: number,
 ): InterviewStage | null {
+  if (sectionType === 'COMBINED') {
+    if (stage === 'APTITUDE') return practiceQuestionsCompleted < 5 ? 'APTITUDE' : 'REASONING'
+    if (stage === 'REASONING') return practiceQuestionsCompleted < 5 ? 'REASONING' : 'DEVICE_CHECK'
+    if (stage === 'CODING') return codingChallengesCompleted < 3 ? 'CODING' : 'HR'
+    if (stage === 'HR') return practiceQuestionsCompleted < 5 ? 'HR' : 'CLOSING'
+    if (stage === 'CLOSING') return 'COMPLETED'
+  }
+  if (sectionType === 'APTITUDE' || sectionType === 'REASONING' || sectionType === 'HR') {
+    if (stage === sectionType) {
+      return practiceQuestionsCompleted < 5 ? stage : 'CLOSING'
+    }
+    if (stage === 'CLOSING') return 'COMPLETED'
+  }
   switch (stage) {
     case 'DEVICE_CHECK': return codingMode ? 'CODING' : 'INTRODUCTION'
     case 'INTRODUCTION': return 'RESUME_DISCUSSION'
@@ -314,6 +336,12 @@ function getNextStage(
     case 'CODE_DISCUSSION': return 'CLOSING'
     default: return null
   }
+}
+
+function formatRemainingTime(seconds: number) {
+  const minutes = Math.floor(seconds / 60)
+  const secondsPart = seconds % 60
+  return `${String(minutes).padStart(2, '0')}:${String(secondsPart).padStart(2, '0')}`
 }
 
 function App() {
@@ -402,18 +430,25 @@ function App() {
   const [messageIsError, setMessageIsError] = useState(false)
   const [resumeText , setResumeText] = useState('')
   const [targetRole, setTargetRole] = useState('')
-  const [codingMode, setCodingMode] = useState(false)
+  const [sectionType, setSectionType] = useState<PracticeSectionType>('TECHNICAL')
+  const codingMode = sectionType === 'DSA'
+  const [timeLimitMinutes, setTimeLimitMinutes] = useState<number | null>(null)
+  const [deadlineAt, setDeadlineAt] = useState<string | null>(null)
+  const [timeRemainingSeconds, setTimeRemainingSeconds] = useState<number | null>(null)
+  const timerExpiryStarted = useRef(false)
+  const handleTimeExpiredRef = useRef<() => void>(() => undefined)
   const [interviewId, setInterviewId] = useState('')
   const [interviewCreatedAt, setInterviewCreatedAt] = useState('')
   const [codingRequired, setCodingRequired] = useState(false)
   const [codingChallengesCompleted, setCodingChallengesCompleted] = useState(0)
+  const [practiceQuestionsCompleted, setPracticeQuestionsCompleted] = useState(0)
   const [currentStage, setCurrentStage] = useState<InterviewStage>('SETUP')
   const [questionStage, setQuestionStage] = useState<InterviewStage>('SETUP')
   const [firstQuestion, setFirstQuestion] = useState('')
+  const [answerOptions, setAnswerOptions] = useState<string[] | null>(null)
   const [isGeneratingQuestion, setIsGeneratingQuestion] = useState(false)
   const[turnId, setTurnId] = useState('')
   const[answeredText, setAnsweredText] = useState('')
-  const [fluencyEstimate, setFluencyEstimate] = useState<CandidateFluencyEstimate | null>(null)
   const [candidateEvaluation, setCandidateEvaluation] = useState<CandidateEvaluation | null>(null)
   const [answerSuggestion, setAnswerSuggestion] = useState<CandidateAnswerSuggestion | null>(null)
   const [isGeneratingAnswerSuggestion, setIsGeneratingAnswerSuggestion] = useState(false)
@@ -453,6 +488,29 @@ function App() {
       // The selected theme still applies for this session if storage is unavailable.
     }
   }, [theme])
+
+  useEffect(() => {
+    if (!deadlineAt || !interviewId || interviewCompleted) {
+      return
+    }
+
+    const updateRemaining = () => {
+      const seconds = Math.max(0, Math.ceil((Date.parse(deadlineAt) - Date.now()) / 1000))
+      setTimeRemainingSeconds(seconds)
+      if (seconds === 0 && !timerExpiryStarted.current) {
+        timerExpiryStarted.current = true
+        void handleTimeExpiredRef.current()
+      }
+    }
+
+    updateRemaining()
+    const intervalId = window.setInterval(updateRemaining, 1000)
+    return () => window.clearInterval(intervalId)
+  }, [deadlineAt, interviewId, interviewCompleted])
+
+  useEffect(() => {
+    handleTimeExpiredRef.current = handleTimeExpired
+  })
 
   useEffect(() => {
     if (!currentUser) {
@@ -1242,11 +1300,13 @@ function App() {
     setInterviewId('')
     setInterviewCreatedAt('')
     setCodingRequired(false)
-    setCodingMode(false)
+    setSectionType('TECHNICAL')
     setCodingChallengesCompleted(0)
+    setPracticeQuestionsCompleted(0)
     setCurrentStage('SETUP')
     setQuestionStage('SETUP')
     setFirstQuestion('')
+    setAnswerOptions(null)
     setTurnId('')
     setAnsweredText('')
     setCandidateEvaluation(null)
@@ -1281,11 +1341,13 @@ function App() {
     setInterviewId('')
     setInterviewCreatedAt('')
     setCodingRequired(false)
-    setCodingMode(false)
+    setSectionType('TECHNICAL')
     setCodingChallengesCompleted(0)
+    setPracticeQuestionsCompleted(0)
     setCurrentStage('SETUP')
     setQuestionStage('SETUP')
     setFirstQuestion('')
+    setAnswerOptions(null)
     setTurnId('')
     setAnsweredText('')
     setCandidateEvaluation(null)
@@ -1297,6 +1359,9 @@ function App() {
     setCodingOutput('')
     setPendingCodeAnswer('')
     setInterviewCompleted(false)
+    setDeadlineAt(null)
+    setTimeRemainingSeconds(null)
+    timerExpiryStarted.current = false
   }
 
   function clearAnswerSuggestion() {
@@ -1369,6 +1434,7 @@ function App() {
 
     try {
       let restoredStage = interview.current_stage
+      let restoredDeadline = interview.deadline_at ?? null
 
       if (interview.status === 'PAUSED') {
         const resumeResponse = await fetch(
@@ -1378,7 +1444,7 @@ function App() {
             headers: { Authorization: `Bearer ${accessToken}` },
           },
         )
-        const resumeResult: { current_stage?: InterviewStage; detail?: string } =
+        const resumeResult: { current_stage?: InterviewStage; deadline_at?: string | null; detail?: string } =
           await resumeResponse.json()
 
         if (!resumeResponse.ok) {
@@ -1388,6 +1454,7 @@ function App() {
         }
 
         restoredStage = resumeResult.current_stage ?? restoredStage
+        restoredDeadline = resumeResult.deadline_at ?? restoredDeadline
       }
 
       const turnsResponse = await fetch(
@@ -1408,15 +1475,43 @@ function App() {
       setTargetRole(interview.role)
       setInterviewCreatedAt(interview.created_at)
       setCodingRequired(interview.coding_required)
-      setCodingMode(interview.interview_mode === 'CODING')
+      const restoredSection = interview.section_type
+        ?? (interview.interview_mode === 'CODING' ? 'DSA' : 'TECHNICAL')
+      setSectionType(restoredSection)
+      setDeadlineAt(restoredDeadline)
+      setTimeLimitMinutes(
+        interview.time_limit_seconds ? Math.ceil(interview.time_limit_seconds / 60) : null,
+      )
+      timerExpiryStarted.current = false
       setCodingChallengesCompleted(
         turnsResult.filter((turn) => turn.stage === 'CODING' && turn.score != null).length,
       )
+      const practiceStage = restoredSection === 'APTITUDE'
+        ? 'APTITUDE'
+        : restoredSection === 'REASONING'
+          ? 'REASONING'
+          : restoredSection === 'HR' ? 'HR' : null
+      const restoredPracticeStage = practiceStage
+        ?? (restoredSection === 'COMBINED' && ['APTITUDE', 'REASONING', 'HR'].includes(restoredStage)
+          ? restoredStage
+          : null)
+      setPracticeQuestionsCompleted(restoredPracticeStage
+        ? turnsResult.filter((turn) => turn.stage === restoredPracticeStage && turn.score != null).length
+        : 0)
       setCurrentStage(restoredStage)
+
+      if (restoredStage === 'COMPLETED') {
+        setInterviewCompleted(true)
+        navigateTo('/candidate/complete')
+        setCandidateInterviewActionId('')
+        setMessage('This timed practice has ended.')
+        return
+      }
 
       if (latestTurn && latestTurn.stage === restoredStage) {
         setQuestionStage(latestTurn.stage)
         setFirstQuestion(latestTurn.question_text)
+        setAnswerOptions(latestTurn.answer_options ?? null)
         setTurnId(latestTurn.id)
         setAnsweredText(latestTurn.candidate_answer ?? '')
         setCandidateEvaluation(
@@ -1589,16 +1684,20 @@ function App() {
       setMessageIsError(false)
       setInterviewId('')
       setInterviewCreatedAt('')
+      setDeadlineAt(null)
+      setTimeRemainingSeconds(null)
+      timerExpiryStarted.current = false
       setCodingRequired(false)
       setCodingChallengesCompleted(0)
+      setPracticeQuestionsCompleted(0)
       setCurrentStage('SETUP')
       setQuestionStage('SETUP')
       setFirstQuestion('')
       setTurnId('')
       setAnsweredText('')
+      setAnswerOptions(null)
       setCandidateEvaluation(null)
       clearAnswerSuggestion()
-      setFluencyEstimate(null)
       setAnswerEvaluated(false)
       setSourceCode('')
       setCodingSubmissionId('')
@@ -1616,11 +1715,13 @@ function App() {
         body: JSON.stringify({
           role,
           difficulty: 'INTERMEDIATE',
-          interview_mode: codingMode ? 'CODING' : 'STANDARD',
+          interview_mode: sectionType === 'DSA' ? 'CODING' : 'STANDARD',
+          section_type: sectionType,
+          time_limit_seconds: timeLimitMinutes === null ? null : timeLimitMinutes * 60,
         }),
       })
 
-      const result: { id?: string; coding_required?: boolean; interview_mode?: 'STANDARD' | 'CODING'; created_at?: string; detail?: string } =
+      const result: { id?: string; coding_required?: boolean; interview_mode?: 'STANDARD' | 'CODING'; section_type?: PracticeSectionType; time_limit_seconds?: number | null; created_at?: string; detail?: string } =
         await response.json()
       if (!response.ok || !result.id || typeof result.coding_required !== 'boolean' || !result.created_at) {
         setMessage(result.detail ?? 'Could not create the interview.')
@@ -1631,7 +1732,9 @@ function App() {
       setInterviewCreatedAt(result.created_at)
       setCodingRequired(result.coding_required)
       setCodingChallengesCompleted(0)
-      setCodingMode(result.interview_mode === 'CODING')
+      setPracticeQuestionsCompleted(0)
+      setSectionType(result.section_type ?? sectionType)
+      setTimeLimitMinutes(result.time_limit_seconds ? Math.ceil(result.time_limit_seconds / 60) : null)
 
       const stageResponse = await fetch(`${API_BASE_URL}/api/v1/interviews/${result.id}/stage`,
         {
@@ -1640,7 +1743,16 @@ function App() {
             Authorization: `Bearer ${accessToken}`,
             'Content-Type': 'application/json'
           },
-          body: JSON.stringify({ next_stage: codingMode ? 'CODING' : 'DEVICE_CHECK' })
+          body: JSON.stringify({
+            next_stage: {
+              APTITUDE: 'APTITUDE',
+              REASONING: 'REASONING',
+              DSA: 'CODING',
+              TECHNICAL: 'DEVICE_CHECK',
+              HR: 'HR',
+              COMBINED: 'APTITUDE',
+            }[sectionType],
+          })
         })
 
       if (!stageResponse.ok) {
@@ -1650,9 +1762,10 @@ function App() {
         setMessageIsError(true)
         return}
 
-      const stageResult: { current_stage?: InterviewStage } =
+      const stageResult: { current_stage?: InterviewStage; deadline_at?: string | null } =
         await stageResponse.json()
       setCurrentStage(stageResult.current_stage ?? 'DEVICE_CHECK')
+      setDeadlineAt(stageResult.deadline_at ?? null)
       navigateTo('/candidate/interview')
 
       setMessage('Interview created successfully.')
@@ -1682,6 +1795,8 @@ function App() {
           codingRequired,
           codingMode,
           codingChallengesCompleted,
+          sectionType,
+          practiceQuestionsCompleted,
         )
         if (!nextStage) {
           setMessage('There are no more interview questions. You can finish now.')
@@ -1700,7 +1815,7 @@ function App() {
             body: JSON.stringify({ next_stage: nextStage }),
           },
         )
-        const stageResult: { current_stage?: InterviewStage; detail?: string } =
+        const stageResult: { current_stage?: InterviewStage; deadline_at?: string | null; detail?: string } =
           await stageResponse.json()
 
         if (!stageResponse.ok) {
@@ -1710,6 +1825,8 @@ function App() {
         }
 
         stageForQuestion = stageResult.current_stage ?? nextStage
+        if (stageForQuestion !== currentStage) setPracticeQuestionsCompleted(0)
+        setDeadlineAt(stageResult.deadline_at ?? deadlineAt)
         setCurrentStage(stageForQuestion)
       }
 
@@ -1731,6 +1848,7 @@ function App() {
         question_text?: string
         id?: string
         stage?: InterviewStage
+        answer_options?: string[] | null
         detail?: string
       } =
         await response.json()
@@ -1744,9 +1862,9 @@ function App() {
       const generatedStage = result.stage ?? stageForQuestion
       setCurrentStage(generatedStage)
       setAnsweredText('')
+      setAnswerOptions(result.answer_options ?? null)
       setCandidateEvaluation(null)
       clearAnswerSuggestion()
-      setFluencyEstimate(null)
       setAnswerEvaluated(false)
       setQuestionStage(generatedStage)
       setFirstQuestion(result.question_text)
@@ -1864,9 +1982,9 @@ function App() {
         return false
       } else if (
         typeof evaluationResult.score !== 'number'
-        || typeof evaluationResult.relevance_score !== 'number'
-        || typeof evaluationResult.evidence_score !== 'number'
-        || typeof evaluationResult.completeness_score !== 'number'
+        || (evaluationResult.relevance_score !== null && typeof evaluationResult.relevance_score !== 'number')
+        || (evaluationResult.evidence_score !== null && typeof evaluationResult.evidence_score !== 'number')
+        || (evaluationResult.completeness_score !== null && typeof evaluationResult.completeness_score !== 'number')
         || !evaluationResult.feedback?.trim()
       ) {
         setMessage('The evaluation response did not include feedback. Please try again.')
@@ -1886,11 +2004,14 @@ function App() {
       if (questionStage === 'CODING' && !wasAlreadyEvaluated) {
         setCodingChallengesCompleted((count) => count + 1)
       }
+      if (['APTITUDE', 'REASONING', 'HR'].includes(questionStage) && !wasAlreadyEvaluated) {
+        setPracticeQuestionsCompleted((count) => count + 1)
+      }
       setPendingCodeAnswer('')
       setMessage('Answer saved and evaluated. Continue to the next stage.')
       setMessageIsError(false)
       navigateTo('/candidate/interview/feedback')
-      void loadAnswerSuggestion(interviewId, turnId, questionStage)
+      if (!answerOptions?.length) void loadAnswerSuggestion(interviewId, turnId, questionStage)
       return true
     } catch {
       setMessage('Could not reach the AURA server. Please try again.')
@@ -2058,6 +2179,44 @@ function App() {
       setMessageIsError(true)
     } finally {
       setIsCompletingInterview(false)
+    }
+  }
+
+  async function handleTimeExpired() {
+    if (!accessToken || !interviewId) return
+
+    setMessage('Time is up. Finishing your practice…')
+    setMessageIsError(false)
+    if (
+      route === '/candidate/interview/question'
+      && !answerEvaluated
+      && questionStage !== 'CODING'
+      && answeredText.trim()
+    ) {
+      await saveAndEvaluateAnswer(answeredText)
+    }
+
+    try {
+      const response = await fetch(
+        `${API_BASE_URL}/api/v1/interviews/${interviewId}/complete`,
+        {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${accessToken}` },
+        },
+      )
+      const result: { detail?: string } = await response.json()
+      if (!response.ok) {
+        setMessage(result.detail ?? 'Time is up, but AURA could not finish this practice. Reopen it to recover your work.')
+        setMessageIsError(true)
+        return
+      }
+      setInterviewCompleted(true)
+      setTimeRemainingSeconds(null)
+      setMessage('Time is up. Your practice is complete.')
+      navigateTo('/candidate/complete')
+    } catch {
+      setMessage('Time is up, but AURA could not reach the server to finish this practice.')
+      setMessageIsError(true)
     }
   }
 
@@ -2310,14 +2469,25 @@ function App() {
           currentUser && !currentUser.is_admin && !currentUser.is_faculty
             && route.startsWith('/candidate/interview')
             && interviewId ? (
-              <button
-                type="button"
-                className="secondary-button pause-practice-button header-pause-button"
-                onClick={() => void handlePauseInterview()}
-                disabled={candidateInterviewActionId !== '' || isCompletingInterview}
-              >
-                {candidateInterviewActionId === interviewId ? 'Saving…' : 'Save and finish later'}
-              </button>
+              <div className="interview-header-actions">
+                {timeRemainingSeconds !== null && (
+                  <span
+                    className={`practice-countdown${timeRemainingSeconds < 60 ? ' is-urgent' : ''}`}
+                    role="timer"
+                    aria-label={`Time remaining ${formatRemainingTime(timeRemainingSeconds)}`}
+                  >
+                    {formatRemainingTime(timeRemainingSeconds)}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  className="secondary-button pause-practice-button header-pause-button"
+                  onClick={() => void handlePauseInterview()}
+                  disabled={candidateInterviewActionId !== '' || isCompletingInterview}
+                >
+                  {candidateInterviewActionId === interviewId ? 'Saving…' : 'Save and finish later'}
+                </button>
+              </div>
             ) : undefined
         }
       />}
@@ -2494,9 +2664,11 @@ function App() {
             <CandidateRolePage
               resumeText={resumeText}
               targetRole={targetRole}
-              codingMode={codingMode}
+              sectionType={sectionType}
+              timeLimitMinutes={timeLimitMinutes}
               onRoleChange={setTargetRole}
-              onCodingModeChange={setCodingMode}
+              onSectionTypeChange={setSectionType}
+              onTimeLimitChange={setTimeLimitMinutes}
               onChooseDifferentResume={() => navigateTo('/candidate/resume')}
               onCreateInterview={() => void handleCreateInterview()}
             />
@@ -2529,6 +2701,7 @@ function App() {
               codingLanguage={codingLanguage}
               sourceCode={sourceCode}
               answeredText={answeredText}
+              answerOptions={answerOptions}
               savingAnswer={savingAnswer}
               answerEvaluated={answerEvaluated}
               isRunningCode={isRunningCode}
@@ -2538,7 +2711,6 @@ function App() {
               onCodingLanguageChange={setCodingLanguage}
               onSourceCodeChange={setSourceCode}
               onAnswerChange={setAnsweredText}
-              onFluencyEstimateChange={setFluencyEstimate}
               onRetryEvaluation={() => void saveAndEvaluateAnswer(pendingCodeAnswer)}
               onCheckCodeResult={() => void handleCheckCodeResult()}
               onRunCode={() => void handleRunCode()}
@@ -2563,7 +2735,6 @@ function App() {
               isGenerating={isGeneratingQuestion}
               onComplete={() => void handleCompleteInterview()}
               onContinue={() => void handleGenerateQuestion()}
-              fluencyEstimate={fluencyEstimate}
               evaluation={candidateEvaluation}
             />
           )}
