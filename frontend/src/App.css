@@ -6618,3 +6618,13 @@ body:has(.first-run-main),
   .first-run-institution-content > .feedback-error { animation: none !important; }
   .first-run-choice { transition: background-color 180ms ease, border-color 180ms ease; }
 }
+.company-pattern-preview {
+  margin-top: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--border-color, #d7dce5);
+  border-radius: 12px;
+  background: var(--surface-muted, #f7f8fb);
+}
+
+.company-pattern-preview ol { margin: 10px 0; padding-left: 22px; }
+.company-pattern-preview li + li { margin-top: 5px; }

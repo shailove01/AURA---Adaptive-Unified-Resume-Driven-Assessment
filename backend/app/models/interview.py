@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import Boolean, Column, DateTime, Integer, String, ForeignKey, func
+from sqlalchemy import Boolean, Column, DateTime, Integer, String, ForeignKey, JSON, func
 from sqlalchemy.dialects.postgresql import UUID
 
 from app.core.database import Base
@@ -35,6 +35,14 @@ class Interview(Base):
         nullable=True,
         index=True,
     )
+    company_pattern_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("company_patterns.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    company_pattern_version = Column(Integer, nullable=True)
+    company_pattern_sections = Column(JSON, nullable=True)
     role = Column(String(100), nullable=False)
     difficulty = Column(String(30), nullable=False, default="CREATED")
     status = Column(

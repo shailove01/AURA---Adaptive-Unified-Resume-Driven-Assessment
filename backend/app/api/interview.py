@@ -84,12 +84,15 @@ async def create_interview_endpoint(
     current_user: User = Depends(get_current_user),
 
 ):
-    created_interview = create_interview_service(
-        db=db,
-        data=interview,
-        user_id=current_user.id,
-        college_id=current_user.college_id,
-    )
+    try:
+        created_interview = create_interview_service(
+            db=db,
+            data=interview,
+            user_id=current_user.id,
+            college_id=current_user.college_id,
+        )
+    except InvalidStageTransition as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     return {
         "message": "Interview Created Successfully",
@@ -102,6 +105,9 @@ async def create_interview_endpoint(
         "section_type": created_interview.section_type,
         "time_limit_seconds": created_interview.time_limit_seconds,
         "deadline_at": created_interview.deadline_at,
+        "company_pattern_id": str(created_interview.company_pattern_id) if created_interview.company_pattern_id else None,
+        "company_pattern_version": created_interview.company_pattern_version,
+        "company_pattern_sections": created_interview.company_pattern_sections,
         "current_stage" : created_interview.current_stage,
         "created_at": created_interview.created_at,
 
@@ -125,6 +131,9 @@ def list_my_interviews_endpoint(db : Session = Depends(get_db),
             "section_type": interview.section_type,
             "time_limit_seconds": interview.time_limit_seconds,
             "deadline_at": interview.deadline_at,
+            "company_pattern_id": str(interview.company_pattern_id) if interview.company_pattern_id else None,
+            "company_pattern_version": interview.company_pattern_version,
+            "company_pattern_sections": interview.company_pattern_sections,
             "current_stage": interview.current_stage,
             "created_at": interview.created_at,
         }

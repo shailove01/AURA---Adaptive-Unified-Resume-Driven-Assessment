@@ -1,6 +1,20 @@
-import type { ChangeEvent } from 'react'
+import { useEffect, useState, type ChangeEvent } from 'react'
 
 export type PracticeSectionType = 'APTITUDE' | 'REASONING' | 'DSA' | 'TECHNICAL' | 'HR' | 'COMBINED'
+
+export type CompanyPatternSection = {
+  section_type: Exclude<PracticeSectionType, 'COMBINED'>
+  time_limit_seconds: number
+  question_count: number
+}
+
+export type CandidateCompanyPattern = {
+  id: string
+  company_name: string
+  role_family: string
+  sections: CompanyPatternSection[]
+  version: number
+}
 
 type CandidateResumePageProps = {
   resumeFile: File | null
@@ -9,13 +23,16 @@ type CandidateResumePageProps = {
 }
 
 type CandidateRolePageProps = {
+  apiBaseUrl: string
   resumeText: string
   targetRole: string
   sectionType: PracticeSectionType
   timeLimitMinutes: number | null
+  companyPatternId: string
   onRoleChange: (role: string) => void
   onSectionTypeChange: (sectionType: PracticeSectionType) => void
   onTimeLimitChange: (minutes: number | null) => void
+  onCompanyPatternChange: (patternId: string) => void
   onChooseDifferentResume: () => void
   onCreateInterview: () => void
 }
@@ -57,16 +74,39 @@ export function CandidateResumePage({
 }
 
 export function CandidateRolePage({
+  apiBaseUrl,
   resumeText,
   targetRole,
   sectionType,
   timeLimitMinutes,
+  companyPatternId,
   onRoleChange,
   onSectionTypeChange,
   onTimeLimitChange,
+  onCompanyPatternChange,
   onChooseDifferentResume,
   onCreateInterview,
 }: CandidateRolePageProps) {
+  const [companyPatterns, setCompanyPatterns] = useState<CandidateCompanyPattern[]>([])
+  const [companyPatternLoadError, setCompanyPatternLoadError] = useState('')
+
+  useEffect(() => {
+    const controller = new AbortController()
+    fetch(`${apiBaseUrl}/api/v1/company-patterns`, { signal: controller.signal })
+      .then(async (response) => {
+        const result = await response.json()
+        if (!response.ok) throw new Error(result.detail ?? 'Company patterns are unavailable.')
+        return result as CandidateCompanyPattern[]
+      })
+      .then((result) => { if (!controller.signal.aborted) setCompanyPatterns(result) })
+      .catch((requestError: unknown) => {
+        if (!controller.signal.aborted) setCompanyPatternLoadError(requestError instanceof Error ? requestError.message : 'Company patterns are unavailable.')
+      })
+    return () => controller.abort()
+  }, [apiBaseUrl])
+
+  const selectedCompanyPattern = companyPatterns.find((pattern) => pattern.id === companyPatternId)
+
   return (
     <>
       <button
@@ -95,11 +135,46 @@ export function CandidateRolePage({
       </div>
 
       <div className="resume-field">
+        <label htmlFor="company-pattern">Company pattern (optional)</label>
+        <select
+          id="company-pattern"
+          value={companyPatternId}
+          onChange={(event) => {
+            const patternId = event.currentTarget.value
+            onCompanyPatternChange(patternId)
+            if (patternId) onSectionTypeChange('COMBINED')
+          }}
+        >
+          <option value="">General practice flow</option>
+          {companyPatterns.map((pattern) => (
+            <option key={pattern.id} value={pattern.id}>
+              {pattern.company_name} · {pattern.role_family} · v{pattern.version}
+            </option>
+          ))}
+        </select>
+        {companyPatternLoadError && <p className="field-help">{companyPatternLoadError}</p>}
+        {selectedCompanyPattern && (
+          <div className="company-pattern-preview">
+            <strong>{selectedCompanyPattern.company_name} assessment · version {selectedCompanyPattern.version}</strong>
+            <ol>
+              {selectedCompanyPattern.sections.map((section) => (
+                <li key={section.section_type}>
+                  {section.section_type}: {section.question_count} questions, {Math.ceil(section.time_limit_seconds / 60)} minutes
+                </li>
+              ))}
+            </ol>
+            <p className="field-help">This session will use this saved order, question count, and separate timer for each section.</p>
+          </div>
+        )}
+      </div>
+
+      <div className="resume-field">
         <label htmlFor="practice-section">Practice section</label>
         <select
           id="practice-section"
           value={sectionType}
           onChange={(event) => onSectionTypeChange(event.currentTarget.value as PracticeSectionType)}
+          disabled={Boolean(companyPatternId)}
         >
           <option value="APTITUDE">Aptitude</option>
           <option value="REASONING">Reasoning</option>
@@ -121,7 +196,7 @@ export function CandidateRolePage({
         </p>
       </div>
 
-      <div className="resume-field">
+      {!companyPatternId && <div className="resume-field">
         <label htmlFor="practice-time-limit">Time limit</label>
         <select
           id="practice-time-limit"
@@ -137,7 +212,7 @@ export function CandidateRolePage({
           <option value="60">60 minutes</option>
         </select>
         <p className="field-help">The countdown starts when you begin practice and keeps running if you leave.</p>
-      </div>
+      </div>}
 
       <button
         type="button"

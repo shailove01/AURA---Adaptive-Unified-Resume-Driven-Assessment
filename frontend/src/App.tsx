@@ -8,6 +8,7 @@ import {
 import {
   CandidateResumePage,
   CandidateRolePage,
+  type CompanyPatternSection,
   type PracticeSectionType,
 } from './pages/CandidateSetupPages'
 import { CandidateDashboardPage } from './pages/CandidateDashboardPage'
@@ -266,6 +267,9 @@ type CandidateInterview = {
   coding_required: boolean
   interview_mode?: 'STANDARD' | 'CODING'
   section_type?: PracticeSectionType
+  company_pattern_id?: string | null
+  company_pattern_version?: number | null
+  company_pattern_sections?: CompanyPatternSection[] | null
   time_limit_seconds?: number | null
   deadline_at?: string | null
   current_stage: InterviewStage
@@ -310,7 +314,27 @@ function getNextStage(
   codingChallengesCompleted: number,
   sectionType: PracticeSectionType,
   practiceQuestionsCompleted: number,
+  companyPatternSections: CompanyPatternSection[] | null,
 ): InterviewStage | null {
+  if (sectionType === 'COMBINED' && companyPatternSections?.length) {
+    const stageForSection: Record<CompanyPatternSection['section_type'], InterviewStage> = {
+      APTITUDE: 'APTITUDE',
+      REASONING: 'REASONING',
+      DSA: 'CODING',
+      TECHNICAL: 'TECHNICAL',
+      HR: 'HR',
+    }
+    const currentIndex = companyPatternSections.findIndex(
+      (section) => stageForSection[section.section_type] === stage,
+    )
+    if (currentIndex >= 0) {
+      if (practiceQuestionsCompleted < companyPatternSections[currentIndex].question_count) return stage
+      return currentIndex + 1 < companyPatternSections.length
+        ? stageForSection[companyPatternSections[currentIndex + 1].section_type]
+        : 'CLOSING'
+    }
+    if (stage === 'CLOSING') return 'COMPLETED'
+  }
   if (sectionType === 'COMBINED') {
     if (stage === 'APTITUDE') return practiceQuestionsCompleted < 5 ? 'APTITUDE' : 'REASONING'
     if (stage === 'REASONING') return practiceQuestionsCompleted < 5 ? 'REASONING' : 'DEVICE_CHECK'
@@ -431,7 +455,11 @@ function App() {
   const [resumeText , setResumeText] = useState('')
   const [targetRole, setTargetRole] = useState('')
   const [sectionType, setSectionType] = useState<PracticeSectionType>('TECHNICAL')
-  const codingMode = sectionType === 'DSA'
+  const [companyPatternId, setCompanyPatternId] = useState('')
+  const [companyPatternSections, setCompanyPatternSections] = useState<CompanyPatternSection[] | null>(null)
+  const codingMode = sectionType === 'DSA' || Boolean(
+    companyPatternSections?.some((section) => section.section_type === 'DSA'),
+  )
   const [timeLimitMinutes, setTimeLimitMinutes] = useState<number | null>(null)
   const [deadlineAt, setDeadlineAt] = useState<string | null>(null)
   const [timeRemainingSeconds, setTimeRemainingSeconds] = useState<number | null>(null)
@@ -1302,6 +1330,8 @@ function App() {
     setInterviewCreatedAt('')
     setCodingRequired(false)
     setSectionType('TECHNICAL')
+    setCompanyPatternId('')
+    setCompanyPatternSections(null)
     setCodingChallengesCompleted(0)
     setPracticeQuestionsCompleted(0)
     setCurrentStage('SETUP')
@@ -1343,6 +1373,8 @@ function App() {
     setInterviewCreatedAt('')
     setCodingRequired(false)
     setSectionType('TECHNICAL')
+    setCompanyPatternId('')
+    setCompanyPatternSections(null)
     setCodingChallengesCompleted(0)
     setPracticeQuestionsCompleted(0)
     setCurrentStage('SETUP')
@@ -1479,6 +1511,8 @@ function App() {
       const restoredSection = interview.section_type
         ?? (interview.interview_mode === 'CODING' ? 'DSA' : 'TECHNICAL')
       setSectionType(restoredSection)
+      setCompanyPatternId(interview.company_pattern_id ?? '')
+      setCompanyPatternSections(interview.company_pattern_sections ?? null)
       setDeadlineAt(restoredDeadline)
       setTimeLimitMinutes(
         interview.time_limit_seconds ? Math.ceil(interview.time_limit_seconds / 60) : null,
@@ -1495,7 +1529,14 @@ function App() {
       const restoredPracticeStage = practiceStage
         ?? (restoredSection === 'COMBINED' && ['APTITUDE', 'REASONING', 'HR'].includes(restoredStage)
           ? restoredStage
-          : null)
+          : restoredSection === 'COMBINED' && interview.company_pattern_sections?.some((section) => {
+              const stageForSection: Record<CompanyPatternSection['section_type'], InterviewStage> = {
+                APTITUDE: 'APTITUDE', REASONING: 'REASONING', DSA: 'CODING', TECHNICAL: 'TECHNICAL', HR: 'HR',
+              }
+              return stageForSection[section.section_type] === restoredStage
+            })
+            ? restoredStage
+            : null)
       setPracticeQuestionsCompleted(restoredPracticeStage
         ? turnsResult.filter((turn) => turn.stage === restoredPracticeStage && turn.score != null).length
         : 0)
@@ -1570,7 +1611,7 @@ function App() {
           headers: { Authorization: `Bearer ${accessToken}` },
         },
       )
-      const result: { detail?: string } = await response.json()
+      const result: { detail?: string; status?: string; current_stage?: InterviewStage; deadline_at?: string | null } = await response.json()
 
       if (!response.ok) {
         setMessage(result.detail ?? 'Could not save your practice.')
@@ -1719,10 +1760,11 @@ function App() {
           interview_mode: sectionType === 'DSA' ? 'CODING' : 'STANDARD',
           section_type: sectionType,
           time_limit_seconds: timeLimitMinutes === null ? null : timeLimitMinutes * 60,
+          company_pattern_id: companyPatternId || null,
         }),
       })
 
-      const result: { id?: string; coding_required?: boolean; interview_mode?: 'STANDARD' | 'CODING'; section_type?: PracticeSectionType; time_limit_seconds?: number | null; created_at?: string; detail?: string } =
+      const result: { id?: string; coding_required?: boolean; interview_mode?: 'STANDARD' | 'CODING'; section_type?: PracticeSectionType; time_limit_seconds?: number | null; created_at?: string; company_pattern_id?: string | null; company_pattern_version?: number | null; company_pattern_sections?: CompanyPatternSection[] | null; detail?: string } =
         await response.json()
       if (!response.ok || !result.id || typeof result.coding_required !== 'boolean' || !result.created_at) {
         setMessage(result.detail ?? 'Could not create the interview.')
@@ -1736,6 +1778,23 @@ function App() {
       setPracticeQuestionsCompleted(0)
       setSectionType(result.section_type ?? sectionType)
       setTimeLimitMinutes(result.time_limit_seconds ? Math.ceil(result.time_limit_seconds / 60) : null)
+      setCompanyPatternId(result.company_pattern_id ?? '')
+      setCompanyPatternSections(result.company_pattern_sections ?? null)
+
+      const firstPatternSection = result.company_pattern_sections?.[0]
+      const patternStage: Record<CompanyPatternSection['section_type'], InterviewStage> = {
+        APTITUDE: 'APTITUDE', REASONING: 'REASONING', DSA: 'CODING', TECHNICAL: 'TECHNICAL', HR: 'HR',
+      }
+      const initialStage = firstPatternSection
+        ? patternStage[firstPatternSection.section_type]
+        : ({
+            APTITUDE: 'APTITUDE',
+            REASONING: 'REASONING',
+            DSA: 'CODING',
+            TECHNICAL: 'DEVICE_CHECK',
+            HR: 'HR',
+            COMBINED: 'APTITUDE',
+          } as const)[sectionType]
 
       const stageResponse = await fetch(`${API_BASE_URL}/api/v1/interviews/${result.id}/stage`,
         {
@@ -1745,15 +1804,8 @@ function App() {
             'Content-Type': 'application/json'
           },
           body: JSON.stringify({
-            next_stage: {
-              APTITUDE: 'APTITUDE',
-              REASONING: 'REASONING',
-              DSA: 'CODING',
-              TECHNICAL: 'DEVICE_CHECK',
-              HR: 'HR',
-              COMBINED: 'APTITUDE',
-            }[sectionType],
-          })
+            next_stage: initialStage,
+          }),
         })
 
       if (!stageResponse.ok) {
@@ -1765,7 +1817,7 @@ function App() {
 
       const stageResult: { current_stage?: InterviewStage; deadline_at?: string | null } =
         await stageResponse.json()
-      setCurrentStage(stageResult.current_stage ?? 'DEVICE_CHECK')
+      setCurrentStage(stageResult.current_stage ?? initialStage)
       setDeadlineAt(stageResult.deadline_at ?? null)
       navigateTo('/candidate/interview')
 
@@ -1798,6 +1850,7 @@ function App() {
           codingChallengesCompleted,
           sectionType,
           practiceQuestionsCompleted,
+          companyPatternSections,
         )
         if (!nextStage) {
           setMessage('There are no more interview questions. You can finish now.')
@@ -2005,7 +2058,10 @@ function App() {
       if (questionStage === 'CODING' && !wasAlreadyEvaluated) {
         setCodingChallengesCompleted((count) => count + 1)
       }
-      if (['APTITUDE', 'REASONING', 'HR'].includes(questionStage) && !wasAlreadyEvaluated) {
+      if (!companyPatternSections && ['APTITUDE', 'REASONING', 'HR'].includes(questionStage) && !wasAlreadyEvaluated) {
+        setPracticeQuestionsCompleted((count) => count + 1)
+      }
+      if (companyPatternSections && !wasAlreadyEvaluated) {
         setPracticeQuestionsCompleted((count) => count + 1)
       }
       setPendingCodeAnswer('')
@@ -2205,16 +2261,30 @@ function App() {
           headers: { Authorization: `Bearer ${accessToken}` },
         },
       )
-      const result: { detail?: string } = await response.json()
+      const result: { detail?: string; status?: string; current_stage?: InterviewStage; deadline_at?: string | null } = await response.json()
       if (!response.ok) {
         setMessage(result.detail ?? 'Time is up, but AURA could not finish this practice. Reopen it to recover your work.')
         setMessageIsError(true)
         return
       }
-      setInterviewCompleted(true)
-      setTimeRemainingSeconds(null)
-      setMessage('Time is up. Your practice is complete.')
-      navigateTo('/candidate/complete')
+      if (result.status === 'COMPLETED' || result.current_stage === 'COMPLETED') {
+        setInterviewCompleted(true)
+        setTimeRemainingSeconds(null)
+        setMessage('Time is up. Your practice is complete.')
+        navigateTo('/candidate/complete')
+      } else {
+        setCurrentStage(result.current_stage ?? currentStage)
+        setDeadlineAt(result.deadline_at ?? null)
+        setPracticeQuestionsCompleted(0)
+        setFirstQuestion('')
+        setTurnId('')
+        setAnsweredText('')
+        setAnswerOptions(null)
+        setCandidateEvaluation(null)
+        setAnswerEvaluated(false)
+        setMessage('Section time ended. The next section is ready.')
+        navigateTo('/candidate/interview')
+      }
     } catch {
       setMessage('Time is up, but AURA could not reach the server to finish this practice.')
       setMessageIsError(true)
@@ -2663,13 +2733,16 @@ function App() {
 
           {route === '/candidate/role' && resumeText && (
             <CandidateRolePage
+              apiBaseUrl={API_BASE_URL}
               resumeText={resumeText}
               targetRole={targetRole}
               sectionType={sectionType}
               timeLimitMinutes={timeLimitMinutes}
+              companyPatternId={companyPatternId}
               onRoleChange={setTargetRole}
               onSectionTypeChange={setSectionType}
               onTimeLimitChange={setTimeLimitMinutes}
+              onCompanyPatternChange={setCompanyPatternId}
               onChooseDifferentResume={() => navigateTo('/candidate/resume')}
               onCreateInterview={() => void handleCreateInterview()}
             />

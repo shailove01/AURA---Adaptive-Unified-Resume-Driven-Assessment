@@ -27,9 +27,20 @@ BLOCKED_STATUSES = {
 
 CODING_CHALLENGE_COUNT = 3
 
+SECTION_STAGE = {
+    "APTITUDE": InterviewStage.APTITUDE,
+    "REASONING": InterviewStage.REASONING,
+    "DSA": InterviewStage.CODING,
+    "TECHNICAL": InterviewStage.TECHNICAL,
+    "HR": InterviewStage.HR,
+}
+
 
 def get_expected_next_stage(
-    interview, *, coding_turns_completed: int = 0, practice_turns_completed: int = 0
+    interview,
+    *,
+    coding_turns_completed: int = 0,
+    practice_turns_completed: int = 0,
 ) -> InterviewStage:
     if interview.status in BLOCKED_STATUSES:
         raise InvalidStageTransition(
@@ -37,6 +48,28 @@ def get_expected_next_stage(
         )
 
     current_stage = InterviewStage(interview.current_stage)
+
+    pattern_sections = getattr(interview, "company_pattern_sections", None)
+    if pattern_sections:
+        current_index = next(
+            (
+                index
+                for index, section in enumerate(pattern_sections)
+                if SECTION_STAGE.get(section.get("section_type")) == current_stage
+            ),
+            None,
+        )
+        if current_stage == InterviewStage.SETUP:
+            return SECTION_STAGE[pattern_sections[0]["section_type"]]
+        if current_index is None:
+            if current_stage == InterviewStage.CLOSING:
+                return InterviewStage.COMPLETED
+            raise InvalidStageTransition("Current stage is not part of the saved company pattern")
+        if practice_turns_completed < pattern_sections[current_index]["question_count"]:
+            return current_stage
+        if current_index + 1 < len(pattern_sections):
+            return SECTION_STAGE[pattern_sections[current_index + 1]["section_type"]]
+        return InterviewStage.CLOSING
 
     if getattr(interview, "section_type", "TECHNICAL") == "COMBINED":
         if current_stage == InterviewStage.SETUP:

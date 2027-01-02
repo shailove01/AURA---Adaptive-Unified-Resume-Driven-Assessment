@@ -11,6 +11,7 @@ from app.interview.state_machine import (InvalidStageTransition,validate_lifecyc
                                          validate_stage_transition)
 from app.models.interview_turn import InterviewTurn
 from app.models.coding_submission import CodingSubmission
+from app.models.company_pattern import CompanyPattern
 from app.schemas.coding_submission import CodingSubmissionCreate
 from app.schemas.interview import InterviewCreate, InterviewTurnCreate,InterviewAnswerCreate, InterviewTurnEvaluationCreate
 from datetime import datetime, timedelta, timezone
@@ -41,10 +42,24 @@ def create_interview(
     college_id: UUID,
 ):
     normalized_role = data.role.strip().casefold()
-    if data.section_type is not None:
+    company_pattern = None
+    if data.company_pattern_id is not None:
+        company_pattern = db.get(CompanyPattern, data.company_pattern_id)
+        if company_pattern is None or company_pattern.published_sections is None:
+            raise InvalidStageTransition("The selected company pattern is not published")
+        pattern_sections = company_pattern.published_sections
+        pattern_total_seconds = sum(section["time_limit_seconds"] for section in pattern_sections)
+        if pattern_total_seconds > 14_400:
+            raise InvalidStageTransition("The selected company pattern exceeds the four-hour session limit")
+        section_type = "COMBINED"
+        coding_required = any(section["section_type"] == "DSA" for section in pattern_sections)
+        interview_mode = "STANDARD"
+        time_limit_seconds = pattern_total_seconds
+    elif data.section_type is not None:
         section_type = data.section_type.value
         coding_required = section_type in {"DSA", "COMBINED"}
         interview_mode = "CODING" if section_type == "DSA" else "STANDARD"
+        time_limit_seconds = data.time_limit_seconds
     else:
         coding_required = (
             data.interview_mode == "CODING"
@@ -60,12 +75,16 @@ def create_interview(
         # sessions in the full technical interview flow; standalone DSA is an
         # explicit section selection from newer clients.
         section_type = "TECHNICAL"
+        time_limit_seconds = data.time_limit_seconds
     interview = Interview(user_id=user_id, college_id=college_id, role=data.role.strip(),
                           difficulty = data.difficulty.value,
                           coding_required=coding_required,
                           interview_mode=interview_mode,
                           section_type=section_type,
-                          time_limit_seconds=data.time_limit_seconds)
+                          time_limit_seconds=time_limit_seconds,
+                          company_pattern_id=company_pattern.id if company_pattern else None,
+                          company_pattern_version=company_pattern.version if company_pattern else None,
+                          company_pattern_sections=company_pattern.published_sections if company_pattern else None)
 
     db.add(interview)
     db.commit()
@@ -106,7 +125,32 @@ def advance_interview_stage(
         coding_turns_completed=coding_turns_completed,
         practice_turns_completed=practice_turns_completed,
     )
-    if (
+    pattern_section = None
+    if interview.company_pattern_sections and next_stage not in {
+        InterviewStage.CLOSING,
+        InterviewStage.COMPLETED,
+    }:
+        pattern_section = next(
+            (
+                section
+                for section in interview.company_pattern_sections
+                if {
+                    "APTITUDE": InterviewStage.APTITUDE,
+                    "REASONING": InterviewStage.REASONING,
+                    "DSA": InterviewStage.CODING,
+                    "TECHNICAL": InterviewStage.TECHNICAL,
+                    "HR": InterviewStage.HR,
+                }.get(section["section_type"]) == next_stage
+            ),
+            None,
+        )
+    if pattern_section is not None:
+        interview.deadline_at = datetime.now(timezone.utc) + timedelta(
+            seconds=pattern_section["time_limit_seconds"]
+        )
+    elif interview.company_pattern_sections:
+        interview.deadline_at = None
+    elif (
         interview.current_stage == InterviewStage.SETUP.value
         and interview.time_limit_seconds is not None
         and interview.deadline_at is None
@@ -144,6 +188,8 @@ def complete_interview(db: Session, interview_id: UUID):
         interview.deadline_at is not None
         and datetime.now(timezone.utc) >= interview.deadline_at
     ):
+        if interview.company_pattern_sections:
+            return _advance_expired_company_section(db, interview)
         interview.status = InterviewStatus.COMPLETED.value
         interview.current_stage = InterviewStage.COMPLETED.value
         db.commit()
@@ -182,6 +228,43 @@ def complete_interview(db: Session, interview_id: UUID):
     return interview
 
 
+def _advance_expired_company_section(db: Session, interview: Interview) -> Interview:
+    section_to_stage = {
+        "APTITUDE": InterviewStage.APTITUDE,
+        "REASONING": InterviewStage.REASONING,
+        "DSA": InterviewStage.CODING,
+        "TECHNICAL": InterviewStage.TECHNICAL,
+        "HR": InterviewStage.HR,
+    }
+    current_stage = InterviewStage(interview.current_stage)
+    current_index = next(
+        (
+            index
+            for index, section in enumerate(interview.company_pattern_sections or [])
+            if section_to_stage.get(section["section_type"]) == current_stage
+        ),
+        None,
+    )
+    if current_index is None or current_index + 1 >= len(interview.company_pattern_sections or []):
+        interview.status = InterviewStatus.COMPLETED.value
+        interview.current_stage = InterviewStage.COMPLETED.value
+        interview.deadline_at = None
+    else:
+        next_section = interview.company_pattern_sections[current_index + 1]
+        interview.current_stage = section_to_stage[next_section["section_type"]].value
+        interview.deadline_at = datetime.now(timezone.utc) + timedelta(
+            seconds=next_section["time_limit_seconds"]
+        )
+        db.query(InterviewTurn).filter(
+            InterviewTurn.interview_id == interview.id,
+            InterviewTurn.stage == current_stage.value,
+            InterviewTurn.candidate_answer.is_(None),
+        ).delete(synchronize_session=False)
+    db.commit()
+    db.refresh(interview)
+    return interview
+
+
 
 def change_interview_status(
     db: Session,
@@ -197,6 +280,14 @@ def change_interview_status(
         and interview.deadline_at is not None
         and datetime.now(timezone.utc) >= interview.deadline_at
     ):
+        if interview.company_pattern_sections:
+            interview = _advance_expired_company_section(db, interview)
+            if interview.status == InterviewStatus.COMPLETED.value:
+                return interview
+            interview.status = InterviewStatus.IN_PROGRESS.value
+            db.commit()
+            db.refresh(interview)
+            return interview
         interview.status = InterviewStatus.COMPLETED.value
         interview.current_stage = InterviewStage.COMPLETED.value
         db.commit()
@@ -227,6 +318,9 @@ def _expire_due_interviews(db: Session, user_id: UUID | None = None) -> None:
         return
 
     for interview in expired:
+        if interview.company_pattern_sections:
+            _advance_expired_company_section(db, interview)
+            continue
         interview.status = InterviewStatus.COMPLETED.value
         interview.current_stage = InterviewStage.COMPLETED.value
     db.commit()

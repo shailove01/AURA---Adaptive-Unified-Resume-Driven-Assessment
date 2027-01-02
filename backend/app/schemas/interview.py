@@ -3,6 +3,7 @@ from pydantic import BaseModel , Field, field_validator
 from app.interview.enums import InterviewStage, PracticeSectionType
 from datetime import datetime
 from typing import Optional
+from uuid import UUID
 
 
 class Difficulty (str , Enum):
@@ -22,6 +23,7 @@ class InterviewCreate(BaseModel):
     interview_mode: Optional[InterviewMode] = None
     section_type: Optional[PracticeSectionType] = None
     time_limit_seconds: int | None = Field(default=None, ge=60, le=14_400)
+    company_pattern_id: UUID | None = None
     # None preserves the legacy role-based selection for older desktop clients.
 
     @field_validator("role")
@@ -44,6 +46,9 @@ class InterviewResponse(BaseModel):
     section_type: PracticeSectionType = PracticeSectionType.TECHNICAL
     time_limit_seconds: int | None = None
     deadline_at: datetime | None = None
+    company_pattern_id: str | None = None
+    company_pattern_version: int | None = None
+    company_pattern_sections: list[dict] | None = None
     current_stage : InterviewStage
     created_at: datetime
 
@@ -192,6 +197,9 @@ class InterviewListItemResponse(BaseModel):
     section_type: PracticeSectionType = PracticeSectionType.TECHNICAL
     time_limit_seconds: int | None = None
     deadline_at: datetime | None = None
+    company_pattern_id: str | None = None
+    company_pattern_version: int | None = None
+    company_pattern_sections: list[dict] | None = None
     current_stage : InterviewStage
     created_at: datetime
 
