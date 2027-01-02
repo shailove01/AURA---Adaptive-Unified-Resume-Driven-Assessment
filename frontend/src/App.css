@@ -529,7 +529,6 @@ main {
 .company-pattern-form h3,
 .company-pattern-card h3,
 .company-pattern-heading p { margin: 0; }
-.company-pattern-form textarea { font-family: ui-monospace, Consolas, monospace; }
 .company-pattern-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .company-pattern-heading p { margin-top: 5px; text-transform: capitalize; }
 .company-pattern-card > p { margin: 4px 0; }
@@ -537,6 +536,27 @@ main {
 .company-pattern-card .admin-user-actions { flex-wrap: wrap; }
 .pattern-review-badge { padding: 5px 9px; border-radius: 999px; background: #fff1d6; color: #704b00; font-size: .8rem; font-weight: 650; }
 .company-pattern-versions { display: grid; gap: 6px; margin: 4px 0 0; padding-left: 22px; }
+.pattern-builder-heading { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 8px; }
+.pattern-builder-heading h4 { margin: 0; color: var(--text-h); }
+.pattern-builder-heading p { margin: 4px 0 0; color: var(--text); font-size: .82rem; }
+.pattern-builder-empty { margin: 0; padding: 13px; border: 1px dashed var(--border); border-radius: 10px; color: var(--text); font-size: .85rem; }
+.pattern-builder-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; counter-reset: none; }
+.pattern-builder-row { display: grid; grid-template-columns: 30px minmax(140px, 1.2fr) minmax(105px, .8fr) minmax(95px, .7fr) auto; align-items: end; gap: 10px; padding: 13px; border: 1px solid var(--border); border-radius: 11px; background: color-mix(in srgb, var(--bg) 94%, var(--brand) 6%); }
+.pattern-builder-number { align-self: center; color: var(--brand-text); font-size: .75rem; font-weight: 750; }
+.pattern-builder-row label { display: grid; gap: 5px; color: var(--text-h); font-size: .76rem; font-weight: 650; }
+.pattern-builder-row select,
+.pattern-builder-row input { box-sizing: border-box; width: 100%; min-width: 0; min-height: 39px; padding: 8px 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text-h); font: inherit; font-size: .85rem; }
+.pattern-builder-row select:focus-visible,
+.pattern-builder-row input:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
+.pattern-builder-actions { display: flex; align-items: center; gap: 2px; white-space: nowrap; }
+.pattern-builder-actions .text-button { margin: 0; padding: 7px; }
+.pattern-builder-actions button:disabled { opacity: .4; cursor: not-allowed; }
+
+@media (max-width: 760px) {
+  .pattern-builder-row { grid-template-columns: 30px minmax(0, 1fr) minmax(0, 1fr); }
+  .pattern-builder-row > label:first-of-type { grid-column: 2 / -1; }
+  .pattern-builder-actions { grid-column: 2 / -1; justify-content: flex-end; }
+}
 
 /* Route-based desktop flow */
 .workflow-progress,
@@ -6628,3 +6648,89 @@ body:has(.first-run-main),
 
 .company-pattern-preview ol { margin: 10px 0; padding-left: 22px; }
 .company-pattern-preview li + li { margin-top: 5px; }
+
+.practice-track-picker {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+
+.practice-track-picker legend {
+  padding: 0;
+  color: var(--text-h);
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+
+.practice-track-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 12px;
+  margin-top: 6px;
+}
+
+.practice-track-card {
+  display: grid;
+  align-content: start;
+  gap: 7px;
+  min-height: 142px;
+  padding: 17px;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--bg) 94%, var(--brand) 6%);
+  color: var(--text);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease, transform 150ms ease;
+}
+
+.practice-track-card:hover { transform: translateY(-2px); border-color: var(--brand); }
+.practice-track-card:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
+.practice-track-card.is-selected { border-color: var(--brand); background: var(--brand-soft); box-shadow: inset 0 0 0 1px var(--brand); }
+.practice-track-card strong { color: var(--text-h); font-size: 1.05rem; }
+.practice-track-kicker { color: var(--brand-text); font-size: 0.72rem; font-weight: 750; letter-spacing: 0.06em; text-transform: uppercase; }
+.practice-track-rounds { margin-top: 5px; color: var(--text-h); font-size: 0.8rem; font-weight: 700; }
+.practice-track-detail { color: var(--text); font-size: 0.8rem; }
+
+.practice-pattern-empty {
+  display: grid;
+  gap: 5px;
+  margin-top: 4px;
+  padding: 13px 15px;
+  border-left: 3px solid var(--brand);
+  border-radius: 0 9px 9px 0;
+  background: color-mix(in srgb, var(--bg) 92%, var(--brand) 8%);
+  color: var(--text);
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+.practice-pattern-empty strong { color: var(--text-h); }
+
+.selected-pattern-summary {
+  padding: 18px;
+  border: 1px solid var(--brand);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--bg) 94%, var(--brand) 6%);
+}
+
+.selected-pattern-heading { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.selected-pattern-heading h2 { margin: 4px 0 0; color: var(--text-h); font-size: 1.05rem; }
+.pattern-version-pill { flex: 0 0 auto; padding: 5px 9px; border: 1px solid var(--border); border-radius: 999px; color: var(--text); font-size: 0.72rem; }
+.pattern-round-list { display: grid; gap: 0; margin: 15px 0 12px; padding: 0; list-style: none; }
+.pattern-round-list li { display: grid; grid-template-columns: 30px minmax(80px, 1fr) auto; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--border); }
+.pattern-round-number { color: var(--brand-text); font-size: 0.72rem; font-weight: 750; }
+.pattern-round-name { color: var(--text-h); font-size: 0.87rem; font-weight: 700; }
+.pattern-round-detail { color: var(--text); font-size: 0.8rem; }
+.pattern-source-link { width: fit-content; color: var(--brand-text); font-size: .82rem; font-weight: 650; text-underline-offset: 3px; }
+
+@media (max-width: 520px) {
+  .pattern-round-list li { grid-template-columns: 26px 1fr; gap: 6px 9px; }
+  .pattern-round-detail { grid-column: 2; }
+  .selected-pattern-heading { align-items: flex-start; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .practice-track-card { transition: none; }
+}

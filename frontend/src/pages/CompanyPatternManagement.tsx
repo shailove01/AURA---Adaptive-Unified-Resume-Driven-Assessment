@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 
 type PatternSection = {
-  section_type: 'APTITUDE' | 'REASONING' | 'DSA' | 'TECHNICAL' | 'HR' | 'COMBINED'
+  section_type: 'APTITUDE' | 'REASONING' | 'DSA' | 'TECHNICAL' | 'HR'
   time_limit_seconds: number
   question_count: number
 }
@@ -24,12 +24,7 @@ type CompanyPatternVersion = {
   published_at: string
 }
 
-const EMPTY_PLAN = JSON.stringify([
-  { section_type: 'APTITUDE', time_limit_seconds: 900, question_count: 20 },
-  { section_type: 'REASONING', time_limit_seconds: 900, question_count: 20 },
-  { section_type: 'DSA', time_limit_seconds: 1800, question_count: 2 },
-  { section_type: 'HR', time_limit_seconds: 900, question_count: 5 },
-], null, 2)
+const SECTION_OPTIONS: PatternSection['section_type'][] = ['APTITUDE', 'REASONING', 'DSA', 'TECHNICAL', 'HR']
 
 type Props = { apiBaseUrl: string; accessToken: string }
 
@@ -38,7 +33,7 @@ export function CompanyPatternManagement({ apiBaseUrl, accessToken }: Props) {
   const [companyName, setCompanyName] = useState('')
   const [roleFamily, setRoleFamily] = useState('')
   const [sourceUrl, setSourceUrl] = useState('')
-  const [sectionPlan, setSectionPlan] = useState(EMPTY_PLAN)
+  const [sectionPlan, setSectionPlan] = useState<PatternSection[]>([])
   const [editingId, setEditingId] = useState('')
   const [versions, setVersions] = useState<CompanyPatternVersion[]>([])
   const [activeVersionsId, setActiveVersionsId] = useState('')
@@ -106,17 +101,29 @@ export function CompanyPatternManagement({ apiBaseUrl, accessToken }: Props) {
     setCompanyName('')
     setRoleFamily('')
     setSourceUrl('')
-    setSectionPlan(EMPTY_PLAN)
+    setSectionPlan([])
+  }
+
+  function updateSection(index: number, update: Partial<PatternSection>) {
+    setSectionPlan((current) => current.map((section, sectionIndex) =>
+      sectionIndex === index ? { ...section, ...update } : section,
+    ))
+  }
+
+  function moveSection(index: number, direction: -1 | 1) {
+    const nextIndex = index + direction
+    if (nextIndex < 0 || nextIndex >= sectionPlan.length) return
+    setSectionPlan((current) => {
+      const next = [...current]
+      ;[next[index], next[nextIndex]] = [next[nextIndex], next[index]]
+      return next
+    })
   }
 
   async function saveDraft(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    let sections: PatternSection[]
-    try {
-      sections = JSON.parse(sectionPlan) as PatternSection[]
-      if (!Array.isArray(sections) || sections.length === 0) throw new Error()
-    } catch {
-      setError('Enter a valid JSON list of sections, each with section_type, time_limit_seconds, and question_count.')
+    if (sectionPlan.length === 0) {
+      setError('Add at least one round to the company plan.')
       return
     }
 
@@ -135,7 +142,7 @@ export function CompanyPatternManagement({ apiBaseUrl, accessToken }: Props) {
             company_name: companyName,
             role_family: roleFamily,
             official_source_url: sourceUrl,
-            sections,
+            sections: sectionPlan,
           }),
         },
       )
@@ -201,7 +208,7 @@ export function CompanyPatternManagement({ apiBaseUrl, accessToken }: Props) {
     <section className="admin-user-management" aria-labelledby="company-pattern-heading">
       <h2 id="company-pattern-heading">Company practice patterns</h2>
       <p className="management-help">
-        Keep a dated section plan against an official source. Patterns not checked in the last 24 hours are checked when this page opens. Source changes require review before a new version is published.
+        Build the rounds in the order candidates should complete them. Use the latest official placement notice for the selected batch; AURA checks its source daily and flags changes for review.
       </p>
       {error && <p className="feedback-error" role="alert">{error}</p>}
       {notice && <p className="feedback-success" role="status">{notice}</p>}
@@ -214,8 +221,55 @@ export function CompanyPatternManagement({ apiBaseUrl, accessToken }: Props) {
         <input id="pattern-role-family" value={roleFamily} onChange={(event) => setRoleFamily(event.currentTarget.value)} maxLength={120} placeholder="Software engineering" required />
         <label htmlFor="pattern-source">Official source URL</label>
         <input id="pattern-source" type="url" value={sourceUrl} onChange={(event) => setSourceUrl(event.currentTarget.value)} placeholder="https://company.example/careers" required />
-        <label htmlFor="pattern-sections">Section plan (JSON)</label>
-        <textarea id="pattern-sections" value={sectionPlan} onChange={(event) => setSectionPlan(event.currentTarget.value)} rows={9} spellCheck={false} required />
+        <div className="pattern-builder-heading">
+          <div><h4>Assessment rounds</h4><p>Add the rounds candidates will actually face, in order.</p></div>
+          <button
+            type="button"
+            className="secondary-button"
+            disabled={sectionPlan.length >= SECTION_OPTIONS.length}
+            onClick={() => setSectionPlan((current) => {
+              const nextType = SECTION_OPTIONS.find((type) => !current.some((section) => section.section_type === type))
+              return nextType ? [...current, { section_type: nextType, time_limit_seconds: 900, question_count: 10 }] : current
+            })}
+          >
+            Add round
+          </button>
+        </div>
+        {sectionPlan.length === 0 ? (
+          <p className="pattern-builder-empty">No rounds yet. Add each round from the current company placement notice.</p>
+        ) : (
+          <ol className="pattern-builder-list">
+            {sectionPlan.map((section, index) => (
+              <li className="pattern-builder-row" key={`${index}-${section.section_type}`}>
+                <span className="pattern-builder-number">{String(index + 1).padStart(2, '0')}</span>
+                <label>Round type
+                  <select value={section.section_type} onChange={(event) => updateSection(index, { section_type: event.currentTarget.value as PatternSection['section_type'] })}>
+                    {SECTION_OPTIONS.map((option) => (
+                      <option
+                        key={option}
+                        value={option}
+                        disabled={sectionPlan.some((item, itemIndex) => itemIndex !== index && item.section_type === option)}
+                      >
+                        {option}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>Time (minutes)
+                  <input type="number" min={1} max={240} value={section.time_limit_seconds / 60} onChange={(event) => updateSection(index, { time_limit_seconds: Number(event.currentTarget.value) * 60 })} required />
+                </label>
+                <label>Questions
+                  <input type="number" min={1} max={100} value={section.question_count} onChange={(event) => updateSection(index, { question_count: Number(event.currentTarget.value) })} required />
+                </label>
+                <div className="pattern-builder-actions" aria-label={`Round ${index + 1} controls`}>
+                  <button type="button" className="text-button" disabled={index === 0} onClick={() => moveSection(index, -1)} aria-label={`Move round ${index + 1} up`}>↑</button>
+                  <button type="button" className="text-button" disabled={index === sectionPlan.length - 1} onClick={() => moveSection(index, 1)} aria-label={`Move round ${index + 1} down`}>↓</button>
+                  <button type="button" className="text-button" onClick={() => setSectionPlan((current) => current.filter((_, sectionIndex) => sectionIndex !== index))}>Remove</button>
+                </div>
+              </li>
+            ))}
+          </ol>
+        )}
         <div className="admin-user-actions">
           <button className="primary-button" type="submit" disabled={busyId !== ''}>{busyId ? 'Saving…' : editingId ? 'Save draft' : 'Create draft'}</button>
           {editingId && <button className="text-button" type="button" onClick={resetForm}>Cancel edit</button>}
@@ -238,7 +292,7 @@ export function CompanyPatternManagement({ apiBaseUrl, accessToken }: Props) {
                 setCompanyName(pattern.company_name)
                 setRoleFamily(pattern.role_family)
                 setSourceUrl(pattern.official_source_url)
-                setSectionPlan(JSON.stringify(pattern.sections, null, 2))
+                setSectionPlan(pattern.sections)
               }}>Edit draft</button>
               <button type="button" className="primary-button" disabled={busyId !== ''} onClick={() => void patternAction(pattern, 'publish')}>Review and publish</button>
               <button type="button" className="text-button" disabled={busyId !== ''} onClick={() => void loadVersions(pattern)}>Version history</button>

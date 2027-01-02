@@ -12,6 +12,7 @@ export type CandidateCompanyPattern = {
   id: string
   company_name: string
   role_family: string
+  official_source_url: string
   sections: CompanyPatternSection[]
   version: number
 }
@@ -89,6 +90,7 @@ export function CandidateRolePage({
 }: CandidateRolePageProps) {
   const [companyPatterns, setCompanyPatterns] = useState<CandidateCompanyPattern[]>([])
   const [companyPatternLoadError, setCompanyPatternLoadError] = useState('')
+  const [companyPatternsLoading, setCompanyPatternsLoading] = useState(true)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -102,6 +104,7 @@ export function CandidateRolePage({
       .catch((requestError: unknown) => {
         if (!controller.signal.aborted) setCompanyPatternLoadError(requestError instanceof Error ? requestError.message : 'Company patterns are unavailable.')
       })
+      .finally(() => { if (!controller.signal.aborted) setCompanyPatternsLoading(false) })
     return () => controller.abort()
   }, [apiBaseUrl])
 
@@ -134,47 +137,84 @@ export function CandidateRolePage({
         />
       </div>
 
-      <div className="resume-field">
-        <label htmlFor="company-pattern">Company pattern (optional)</label>
-        <select
-          id="company-pattern"
-          value={companyPatternId}
-          onChange={(event) => {
-            const patternId = event.currentTarget.value
-            onCompanyPatternChange(patternId)
-            if (patternId) onSectionTypeChange('COMBINED')
-          }}
-        >
-          <option value="">General practice flow</option>
+      <fieldset className="resume-field practice-track-picker">
+        <legend>Choose your practice</legend>
+        <p className="field-help">Pick a company’s published round plan or build a general practice session.</p>
+        <div className="practice-track-grid" role="group" aria-label="Practice type">
+          <button
+            type="button"
+            className={`practice-track-card${companyPatternId ? '' : ' is-selected'}`}
+            aria-pressed={!companyPatternId}
+            onClick={() => {
+              onCompanyPatternChange('')
+              onSectionTypeChange('TECHNICAL')
+            }}
+          >
+            <span className="practice-track-kicker">Open practice</span>
+            <strong>General practice</strong>
+            <span>Choose one section and set a session timer.</span>
+          </button>
           {companyPatterns.map((pattern) => (
-            <option key={pattern.id} value={pattern.id}>
-              {pattern.company_name} · {pattern.role_family} · v{pattern.version}
-            </option>
+            <button
+              key={pattern.id}
+              type="button"
+              className={`practice-track-card${companyPatternId === pattern.id ? ' is-selected' : ''}`}
+              aria-pressed={companyPatternId === pattern.id}
+              onClick={() => {
+                onCompanyPatternChange(pattern.id)
+                onSectionTypeChange('COMBINED')
+              }}
+            >
+              <span className="practice-track-kicker">Company assessment · v{pattern.version}</span>
+              <strong>{pattern.company_name}</strong>
+              <span>{pattern.role_family}</span>
+              <span className="practice-track-rounds">
+                {pattern.sections.map((section) => section.section_type).join('  ·  ')}
+              </span>
+              <span className="practice-track-detail">
+                {pattern.sections.reduce((count, section) => count + section.question_count, 0)} questions
+                {' · '}
+                {pattern.sections.reduce((seconds, section) => seconds + section.time_limit_seconds, 0) / 60} min total
+              </span>
+            </button>
           ))}
-        </select>
-        {companyPatternLoadError && <p className="field-help">{companyPatternLoadError}</p>}
-        {selectedCompanyPattern && (
-          <div className="company-pattern-preview">
-            <strong>{selectedCompanyPattern.company_name} assessment · version {selectedCompanyPattern.version}</strong>
-            <ol>
-              {selectedCompanyPattern.sections.map((section) => (
-                <li key={section.section_type}>
-                  {section.section_type}: {section.question_count} questions, {Math.ceil(section.time_limit_seconds / 60)} minutes
-                </li>
-              ))}
-            </ol>
-            <p className="field-help">This session will use this saved order, question count, and separate timer for each section.</p>
+        </div>
+        {!companyPatternsLoading && !companyPatternLoadError && companyPatterns.length === 0 && (
+          <div className="practice-pattern-empty" role="status">
+            <strong>No company patterns have been published yet.</strong>
+            <span>Your admin needs to add and publish a company round plan before it appears here. General practice is available now.</span>
           </div>
         )}
-      </div>
+        {companyPatternsLoading && <p className="field-help" role="status">Loading published company patterns…</p>}
+        {companyPatternLoadError && <p className="feedback-error" role="alert">Could not load company patterns: {companyPatternLoadError}</p>}
+      </fieldset>
 
-      <div className="resume-field">
+      {selectedCompanyPattern && (
+        <section className="resume-field selected-pattern-summary" aria-label={`${selectedCompanyPattern.company_name} assessment plan`}>
+          <div className="selected-pattern-heading">
+            <div><span className="practice-track-kicker">Your round plan</span><h2>{selectedCompanyPattern.company_name} · {selectedCompanyPattern.role_family}</h2></div>
+            <span className="pattern-version-pill">Version {selectedCompanyPattern.version}</span>
+          </div>
+          <ol className="pattern-round-list">
+            {selectedCompanyPattern.sections.map((section, index) => (
+              <li key={section.section_type}>
+                <span className="pattern-round-number">{String(index + 1).padStart(2, '0')}</span>
+                <span className="pattern-round-name">{section.section_type}</span>
+                <span className="pattern-round-detail">{section.question_count} questions · {Math.ceil(section.time_limit_seconds / 60)} min</span>
+              </li>
+            ))}
+          </ol>
+          <a className="pattern-source-link" href={selectedCompanyPattern.official_source_url} target="_blank" rel="noreferrer">View the company source used for this plan</a>
+          <p className="field-help">Each round gets its own timer. AURA follows this saved order and question count for your session.</p>
+        </section>
+      )}
+
+      {!companyPatternId && <div className="resume-field">
         <label htmlFor="practice-section">Practice section</label>
         <select
           id="practice-section"
           value={sectionType}
           onChange={(event) => onSectionTypeChange(event.currentTarget.value as PracticeSectionType)}
-          disabled={Boolean(companyPatternId)}
         >
           <option value="APTITUDE">Aptitude</option>
           <option value="REASONING">Reasoning</option>
@@ -194,7 +234,7 @@ export function CandidateRolePage({
                 ? 'Practice behavioral and workplace interview questions.'
                 : 'Practice introductions, experience, and role-specific questions.'}
         </p>
-      </div>
+      </div>}
 
       {!companyPatternId && <div className="resume-field">
         <label htmlFor="practice-time-limit">Time limit</label>
